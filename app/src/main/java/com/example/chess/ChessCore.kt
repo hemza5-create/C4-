@@ -47,7 +47,19 @@ object ChessCore {
     fun sameBoard(a: CharArray?, b: CharArray?): Boolean =
         a != null && b != null && a.contentEquals(b)
 
-    fun sideName(c: Char): String = if (c == 'w') "White" else "Black"
+    private val PIECE_NAMES_AR = mapOf(
+        'p' to "البيدق",
+        'n' to "الحصان",
+        'b' to "الفيل",
+        'r' to "الرخ",
+        'q' to "الوزير",
+        'k' to "الملك"
+    )
+
+    fun sideName(c: Char, arabic: Boolean = false): String = when {
+        arabic -> if (c == 'w') "الأبيض" else "الأسود"
+        else -> if (c == 'w') "White" else "Black"
+    }
 
     fun kingAttacked(board: CharArray, color: Char): Boolean {
         val king = if (color == 'w') 'K' else 'k'
@@ -255,11 +267,20 @@ object ChessCore {
         return UciMove(from, to, promo)
     }
 
-    fun describeMove(board: CharArray, mv: UciMove): String {
+    fun describeMove(board: CharArray, mv: UciMove, arabic: Boolean = false): String {
         val pc = board[mv.from]
-        val name = PIECE_NAMES[pc.lowercaseChar()] ?: "Piece"
         val isEp = (pc == 'P' || pc == 'p') && fileOf(mv.from) != fileOf(mv.to) && board[mv.to] == '.'
         val isCastle = (pc == 'K' || pc == 'k') && abs(fileOf(mv.to) - fileOf(mv.from)) == 2
+        if (arabic) {
+            if (isCastle) {
+                return if (fileOf(mv.to) > fileOf(mv.from)) "تبييت قصير (O-O)" else "تبييت طويل (O-O-O)"
+            }
+            val name = PIECE_NAMES_AR[pc.lowercaseChar()] ?: "القطعة"
+            val action = if (board[mv.to] != '.' || isEp) "يأخذ على" else "إلى"
+            val promoStr = if (mv.promo != '\u0000') " (يترقى إلى ${PIECE_NAMES_AR[mv.promo] ?: mv.promo})" else ""
+            return "حرّك $name ${sqName(mv.from)} $action ${sqName(mv.to)}$promoStr"
+        }
+        val name = PIECE_NAMES[pc.lowercaseChar()] ?: "Piece"
         if (isCastle) {
             return if (fileOf(mv.to) > fileOf(mv.from)) "Castle kingside (O-O)" else "Castle queenside (O-O-O)"
         }
@@ -268,15 +289,24 @@ object ChessCore {
         return "Move the $name ${sqName(mv.from)}$take ${sqName(mv.to)}$promoStr"
     }
 
-    fun evalText(cp: Int?, mate: Int?): String {
+    fun evalText(cp: Int?, mate: Int?, arabic: Boolean = false): String {
         if (mate != null) {
             val m = abs(mate)
-            return (if (mate > 0) "Checkmate in " else "You get mated in ") + m + (if (m == 1) " move" else " moves")
+            return if (arabic) {
+                if (mate > 0) "كش مات في $m ${if (m == 1) "نقلة" else "نقلات"}"
+                else "تتعرض لكش مات في $m ${if (m == 1) "نقلة" else "نقلات"}"
+            } else {
+                (if (mate > 0) "Checkmate in " else "You get mated in ") + m + (if (m == 1) " move" else " moves")
+            }
         }
         if (cp == null) return ""
         val v = cp / 100.0
         val sign = if (v >= 0) "+" else ""
-        return "Eval $sign${"%.2f".format(v)} for the side to move"
+        return if (arabic) {
+            "التقييم $sign${"%.2f".format(v)} للطرف الذي عليه الدور"
+        } else {
+            "Eval $sign${"%.2f".format(v)} for the side to move"
+        }
     }
 
     fun applyUci(board: CharArray, uci: String): CharArray {

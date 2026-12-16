@@ -3,7 +3,95 @@
     <string name="nav_board">Board</string>
     <string name="nav_web">Web Helper</string>
     <string name="nav_controls">Controls</string>
+
+    <!-- Header & Board Screen -->
+    <string name="board_title">Analysis Board</string>
+    <string name="mode_vs_cpu">vs CPU</string>
+    <string name="mode_free">Free</string>
+    <string name="cd_play_vs_cpu">Play vs Computer</string>
+    <string name="cd_switch_board_theme">Switch board theme</string>
+    <string name="cd_switch_language">Switch language</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_flip">Flip</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_puzzles">Puzzles</string>
+    <string name="action_play">Play</string>
+    <string name="badge_fast_mate">FAST MATE</string>
+    <string name="badge_aggressive">AGGRESSIVE</string>
+    <string name="badge_human_like">HUMAN-LIKE</string>
+    <string name="badge_best_move">BEST MOVE</string>
+    <string name="badge_standby">STANDBY</string>
+    <string name="multipv_header">ENGINE CANDIDATE LINES (MULTIPV)</string>
+    <string name="promote_title">Promote Pawn</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="presets_title">Tactical Presets &amp; FEN Loader</string>
+    <string name="load_custom_fen">Load Custom FEN</string>
+    <string name="invalid_fen_error">Invalid FEN string — ensure both kings are present.</string>
+    <string name="apply_fen_button">Apply FEN Position</string>
+
+    <!-- Helper Panel -->
+    <string name="helper_title">♞ Chess Helper</string>
+    <string name="analyzing_candidates">Analyzing candidate lines…</string>
+    <string name="customize_buttons_prompt">Choose which buttons are shown:</string>
+    <string name="state_shown">SHOWN</string>
+    <string name="state_hidden">HIDDEN</string>
+    <string name="done_customizing">Done customizing</string>
+    <string name="helper_on">Helper: ON</string>
+    <string name="helper_off">Helper: OFF</string>
+    <string name="engine_aggressive_label">Engine: AGGRESSIVE — Attacking (tap for Normal)</string>
+    <string name="engine_normal_label">Engine: NORMAL — Classical (tap for Aggressive)</string>
+    <string name="fast_mate_label">Fast Mate 100%</string>
+    <string name="avoid_draws_label">Avoid draws</string>
+    <string name="human_like_label">Human-Like</string>
+    <string name="debug_hidden">Debug: Hidden</string>
+    <string name="debug_visible">Debug: Visible</string>
+    <string name="elo_placeholder">Type your Elo (100–3000, empty = max)</string>
+    <string name="elo_max">Max</string>
+    <string name="think_prefix">Think: %1$s</string>
+    <string name="my_piece_prefix">My piece: %1$s</string>
+    <string name="both_sides_on">Both sides: ON (show every turn)</string>
+    <string name="both_sides_off">Both sides: OFF (my turn only)</string>
+    <string name="auto_move_on">Auto move (Practice): ON</string>
+    <string name="auto_move_off">Auto move (Practice): OFF</string>
+    <string name="hide_guide">Hide guide</string>
+    <string name="show_guide">How to use &amp; Fair Play</string>
+    <string name="cd_gear">Tap to toggle controls, long-press to customize buttons</string>
+    <string name="cd_expand">Expand panel</string>
+    <string name="cd_collapse">Collapse panel</string>
+
+    <!-- Fair Play Dialog -->
     <string name="fair_play_title">Enable Auto Move?</string>
     <string name="fair_play_notice">Auto Move automatically plays the suggested move on the practice board on your turn.\n\nFair play reminder: use chess engines only for analysis, puzzles, practice, and games against the computer. Engine assistance in live games against other people violates chess site rules.</string>
-    <string name="how_to_use_guide" formatted="false">• Board Mode: Tap pieces to play or analyze any position. Toggle Play vs Computer or Analyze Both Sides, load tactical puzzles, or paste a FEN.\n\n• Web Helper: Open any HTML/SVG chess website (such as lichess.org/analysis or chess.com/analysis). The helper reads the board directly and draws blue highlight boxes and a directional arrow.\n\n• Engine Modes: Choose Normal (balanced classical engine) or Aggressive (attacking style that looks for king-zone pressure and checks verified safe).\n\n• Human-Like Mode: Plays natural moves calibrated to your Elo and steers overall game accuracy smoothly within the 70–85% band.\n\n• Type Your Elo: Calibrates noise and slip frequency from 100 to 3000 Elo (leave empty for full engine strength).\n\n• Fast Checkmate 100%: Prioritizes the fastest forced mate whenever available.\n\n• Avoid Draws: Sidesteps threefold repetitions when you have a clear advantage.\n\n• Gear Icon: Tap to hide/show quick buttons; long-press to customize which buttons appear.</string>
+    <string name="fair_play_confirm">Enable for Practice</string>
+
+    <!-- Web Helper Screen -->
+    <string name="web_url_placeholder">Enter chess website URL…</string>
+    <string name="cd_back">Back</string>
+    <string name="cd_reload">Reload</string>
+    <string name="site_lichess_puzzles">Lichess Puzzles</string>
+    <string name="site_lichess_analysis">Lichess Analysis</string>
+    <string name="site_chesscom_analysis">Chess.com Analysis</string>
+    <string name="site_lichess_cpu">Lichess vs Computer</string>
+    <string name="web_oom_title">Browser page ran out of memory</string>
+    <string name="web_oom_body">The web renderer restarted safely. Tap below to reload the chess page or choose another shortcut above.</string>
+    <string name="web_oom_reload">Reload Chess Page</string>
+
+    <!-- Controls Screen -->
+    <string name="controls_title">Engine &amp; Calibration</string>
+    <string name="controls_subtitle">Configure Classical vs Aggressive style, Human-Like 70–85% accuracy steering, and Elo noise.</string>
+    <string name="stat_active_engine">ACTIVE ENGINE</string>
+    <string name="stat_calibrated_elo">CALIBRATED ELO</string>
+    <string name="stat_noise_cap">NOISE / CAP</string>
+    <string name="engine_short_aggressive">Aggressive</string>
+    <string name="engine_short_classical">Classical</string>
+    <string name="elo_full">Full</string>
+    <string name="cloud_eval_title">Lichess Cloud Eval Enrichment</string>
+    <string name="cloud_eval_subtitle">Uses cached grandmaster-depth evaluations online when available; falls back automatically to the on-device Kotlin engine.</string>
+    <string name="language_section_title">App Language / لغة التطبيق</string>
+    <string name="language_system">Auto</string>
+    <string name="language_english">English</string>
+    <string name="language_arabic">العربية</string>
+
+    <!-- Guide -->
+    <string name="how_to_use_guide" formatted="false">• Board Mode: Tap pieces to play or analyze any position. Toggle Play vs Computer or Analyze Both Sides, load tactical puzzles, or paste a FEN.\n\n• Web Helper: Open any HTML/SVG chess website (such as lichess.org/training or chess.com/analysis). The helper reads the board directly and draws blue highlight boxes and a directional arrow.\n\n• Engine Modes: Choose Normal (balanced classical engine) or Aggressive (attacking style that looks for king-zone pressure and checks verified safe).\n\n• Human-Like Mode: Plays natural moves calibrated to your Elo and steers overall game accuracy smoothly within the 70–85% band.\n\n• Type Your Elo: Calibrates noise and slip frequency from 100 to 3000 Elo (leave empty for full engine strength).\n\n• Fast Checkmate 100%: Prioritizes the fastest forced mate whenever available.\n\n• Avoid Draws: Sidesteps threefold repetitions when you have a clear advantage.\n\n• Gear Icon: Tap to hide/show quick buttons; long-press to customize which buttons appear.</string>
 </resources>

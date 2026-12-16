@@ -40,11 +40,12 @@ private val ChessHelperDarkColorScheme = darkColorScheme(
 
 @Composable
 fun ChessHelperTheme(
+    isArabic: Boolean = false,
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
         colorScheme = ChessHelperDarkColorScheme,
-        typography = Typography,
+        typography = buildAppTypography(isArabic = isArabic),
         content = content
     )
 }

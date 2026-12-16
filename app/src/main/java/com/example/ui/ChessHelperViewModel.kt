@@ -16,6 +16,7 @@ import com.example.chess.PresetPosition
 import com.example.chess.SearchEngine
 import com.example.chess.SideChoice
 import com.example.chess.ThinkSpeed
+import com.example.data.AppLanguage
 import com.example.data.HelperFeatureKey
 import com.example.data.HelperSettings
 import com.example.data.SettingsRepository
@@ -98,7 +99,6 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
     private val _showAutoMoveDialog = MutableStateFlow(false)
     val showAutoMoveDialog: StateFlow<Boolean> = _showAutoMoveDialog.asStateFlow()
 
-    // Board tracking
     private val boardMeter = HumanLikeEngine.AccuracyMeter()
     private val boardSeen = HashMap<String, Int>()
     private var boardExpectedAfter: CharArray? = null
@@ -107,7 +107,6 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
     private var cpuReplyJob: Job? = null
     private var autoMoveJob: Job? = null
 
-    // Web helper tracking
     private val webTracker = PositionTracker()
     private val webMeter = HumanLikeEngine.AccuracyMeter()
     private val webSeen = HashMap<String, Int>()
@@ -125,6 +124,15 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
         boardSeen[_boardState.value.position.positionKey()] = 1
         viewModelScope.launch {
             settings.collect { current ->
+                val ar = current.language.resolveIsArabic()
+                if (!_webState.value.boardDetected) {
+                    _webState.update {
+                        it.copy(
+                            headline = if (ar) "جارٍ البحث عن رقعة شطرنج…" else "Looking for a chess board…",
+                            detail = if (ar) "افتح lichess.org أو chess.com أو أي موقع شطرنج." else "Open lichess.org, chess.com, or any HTML/SVG chess board."
+                        )
+                    }
+                }
                 triggerBoardAnalysis(current)
                 reanalyzeWebPosition(current)
             }
@@ -149,6 +157,8 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
     fun setSide(side: SideChoice) = updateSettings { it.copy(side = side) }
     fun cycleBoardTheme() = updateSettings { it.copy(boardTheme = it.boardTheme.next()) }
     fun setBoardTheme(theme: BoardTheme) = updateSettings { it.copy(boardTheme = theme) }
+    fun setLanguage(lang: AppLanguage) = updateSettings { it.copy(language = lang) }
+    fun toggleLanguage() = updateSettings { it.copy(language = it.language.nextToggle()) }
 
     fun setEloText(raw: String) {
         val cleaned = raw.filter { it.isDigit() }.take(4)
@@ -281,21 +291,22 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
             status != ChessCore.GameStatus.CHECKMATE &&
             status != ChessCore.GameStatus.STALEMATE
         ) {
-            scheduleComputerReply(nextPos)
+            scheduleComputerReply(nextPos, cfg.language.resolveIsArabic())
         } else {
             triggerBoardAnalysis(cfg)
         }
     }
 
-    private fun scheduleComputerReply(pos: ChessCore.ChessPosition) {
+    private fun scheduleComputerReply(pos: ChessCore.ChessPosition, ar: Boolean) {
         cpuReplyJob?.cancel()
         boardAnalysisJob?.cancel()
         _boardState.update {
             it.copy(
                 isThinking = true,
                 suggestedMove = null,
-                statusHeadline = "Computer thinking…",
-                statusDetail = "${ChessCore.sideName(pos.turn)} to move"
+                statusHeadline = if (ar) "الكمبيوتر يفكر…" else "Computer thinking…",
+                statusDetail = if (ar) "دور ${ChessCore.sideName(pos.turn, true)}"
+                else "${ChessCore.sideName(pos.turn, false)} to move"
             )
         }
         cpuReplyJob = viewModelScope.launch {
@@ -382,19 +393,20 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
         boardAnalysisJob?.cancel()
         autoMoveJob?.cancel()
 
+        val ar = cfg.language.resolveIsArabic()
         val state = _boardState.value
         val pos = state.position
         val mySide = effectiveBoardSide(cfg, state.flipped)
 
         if (state.gameStatus == ChessCore.GameStatus.CHECKMATE) {
-            val winner = ChessCore.sideName(ChessCore.other(pos.turn))
+            val winner = ChessCore.sideName(ChessCore.other(pos.turn), ar)
             _boardState.update {
                 it.copy(
                     isThinking = false,
                     suggestedMove = null,
-                    statusHeadline = "Checkmate — $winner wins",
-                    statusDetail = "Load a new position or undo a move",
-                    debugLines = buildBoardDebug(pos, mySide, null)
+                    statusHeadline = if (ar) "كش مات — فاز $winner" else "Checkmate — $winner wins",
+                    statusDetail = if (ar) "حمّل وضعية جديدة أو تراجع عن نقلة" else "Load a new position or undo a move",
+                    debugLines = buildBoardDebug(pos, mySide, null, ar)
                 )
             }
             return
@@ -404,9 +416,9 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
                 it.copy(
                     isThinking = false,
                     suggestedMove = null,
-                    statusHeadline = "Stalemate — Draw",
-                    statusDetail = "No legal moves remaining",
-                    debugLines = buildBoardDebug(pos, mySide, null)
+                    statusHeadline = if (ar) "تعادل بالردب (Stalemate)" else "Stalemate — Draw",
+                    statusDetail = if (ar) "لا توجد نقلات قانونية متاحة" else "No legal moves remaining",
+                    debugLines = buildBoardDebug(pos, mySide, null, ar)
                 )
             }
             return
@@ -417,9 +429,9 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
                 it.copy(
                     isThinking = false,
                     suggestedMove = null,
-                    statusHeadline = "Helper is OFF",
-                    statusDetail = "Turn Helper ON to analyze positions",
-                    debugLines = buildBoardDebug(pos, mySide, null)
+                    statusHeadline = if (ar) "المساعد متوقف" else "Helper is OFF",
+                    statusDetail = if (ar) "قم بتفعيل المساعد لتحليل الوضعيات" else "Turn Helper ON to analyze positions",
+                    debugLines = buildBoardDebug(pos, mySide, null, ar)
                 )
             }
             return
@@ -430,9 +442,13 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
                 it.copy(
                     isThinking = false,
                     suggestedMove = null,
-                    statusHeadline = "Waiting for opponent…",
-                    statusDetail = "You play ${ChessCore.sideName(mySide)} • ${ChessCore.sideName(pos.turn)}'s turn",
-                    debugLines = buildBoardDebug(pos, mySide, null)
+                    statusHeadline = if (ar) "في انتظار الخصم…" else "Waiting for opponent…",
+                    statusDetail = if (ar) {
+                        "أنت تلعب بـ ${ChessCore.sideName(mySide, true)} • الدور لـ ${ChessCore.sideName(pos.turn, true)}"
+                    } else {
+                        "You play ${ChessCore.sideName(mySide, false)} • ${ChessCore.sideName(pos.turn, false)}'s turn"
+                    },
+                    debugLines = buildBoardDebug(pos, mySide, null, ar)
                 )
             }
             return
@@ -441,8 +457,12 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
         _boardState.update {
             it.copy(
                 isThinking = true,
-                statusHeadline = "Thinking…",
-                statusDetail = "${if (cfg.aggressive) "Aggressive" else "Normal"} • ${cfg.thinkSpeed.label}"
+                statusHeadline = if (ar) "جارٍ التفكير…" else "Thinking…",
+                statusDetail = if (ar) {
+                    "${if (cfg.aggressive) "هجومي" else "كلاسيكي"} • ${cfg.thinkSpeed.label(true)}"
+                } else {
+                    "${if (cfg.aggressive) "Aggressive" else "Normal"} • ${cfg.thinkSpeed.label(false)}"
+                }
             )
         }
 
@@ -454,14 +474,15 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
                 aggressive = cfg.aggressive,
                 fastMate = cfg.fastMate,
                 avoidDraws = cfg.avoidDraws,
-                useCloudEval = cfg.useCloudEval
+                useCloudEval = cfg.useCloudEval,
+                isArabic = ar
             )
             val result = moveDecider.decide(pos, boardSeen, boardMeter, opts)
             if (result == null) {
                 _boardState.update {
                     it.copy(
                         isThinking = false,
-                        statusHeadline = "No legal moves",
+                        statusHeadline = if (ar) "لا توجد نقلات قانونية" else "No legal moves",
                         statusDetail = ""
                     )
                 }
@@ -480,12 +501,14 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
             val whiteCp = (result.cp ?: 0) * sign
             val whiteMate = result.mate?.times(sign)
 
-            val headline = ChessCore.describeMove(pos.board, mv)
-            val evalStr = ChessCore.evalText(result.cp, result.mate)
+            val headline = ChessCore.describeMove(pos.board, mv, ar)
+            val evalStr = ChessCore.evalText(result.cp, result.mate, ar)
+            val engineRow = if (ar) "المحرك: ${result.engineLabel} (عمق ${result.depth})"
+            else "Engine: ${result.engineLabel} (d${result.depth})"
             val detail = listOfNotNull(
                 result.note,
                 evalStr.takeIf { it.isNotEmpty() },
-                "Engine: ${result.engineLabel} (d${result.depth})"
+                engineRow
             ).joinToString("\n")
 
             _boardState.update {
@@ -499,11 +522,10 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
                     evalWhiteMate = whiteMate,
                     accuracyMean = boardMeter.mean(),
                     accuracyCount = boardMeter.count,
-                    debugLines = buildBoardDebug(pos, mySide, result)
+                    debugLines = buildBoardDebug(pos, mySide, result, ar)
                 )
             }
 
-            // Practice Board Auto Move (only on user's side when opted in)
             if (cfg.autoMovePractice && pos.turn == mySide && cfg.playVsComputer) {
                 val waitMs = if (cfg.humanLike) {
                     700L + Random.nextLong(1000L)
@@ -523,17 +545,30 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
     private fun buildBoardDebug(
         pos: ChessCore.ChessPosition,
         mySide: Char,
-        res: DecisionResult?
+        res: DecisionResult?,
+        ar: Boolean
     ): List<String> = buildList {
-        add("Mode: Native Board • I am ${ChessCore.sideName(mySide)} • Turn: ${ChessCore.sideName(pos.turn)}")
-        add("FEN: ${pos.toFen()}")
-        if (res != null) {
-            add("Engine: ${res.engineLabel} • Depth ${res.depth} • Candidates: ${res.candidates.size}")
+        if (ar) {
+            add("الوضع: الرقعة المحلية • لوني: ${ChessCore.sideName(mySide, true)} • الدور: ${ChessCore.sideName(pos.turn, true)}")
+            add("FEN: ${pos.toFen()}")
+            if (res != null) {
+                add("المحرك: ${res.engineLabel} • العمق ${res.depth} • المرشحات: ${res.candidates.size}")
+            }
+            val accText = if (boardMeter.count > 0) {
+                "${"%.1f".format(boardMeter.mean())}% خلال ${boardMeter.count} نقلات"
+            } else "لا توجد نقلات بعد"
+            add("مقياس الدقة: $accText (الهدف البشري: ${HumanLikeEngine.ACC_LOW}-${HumanLikeEngine.ACC_HIGH}%)")
+        } else {
+            add("Mode: Native Board • I am ${ChessCore.sideName(mySide)} • Turn: ${ChessCore.sideName(pos.turn)}")
+            add("FEN: ${pos.toFen()}")
+            if (res != null) {
+                add("Engine: ${res.engineLabel} • Depth ${res.depth} • Candidates: ${res.candidates.size}")
+            }
+            val accText = if (boardMeter.count > 0) {
+                "${"%.1f".format(boardMeter.mean())}% over ${boardMeter.count} moves"
+            } else "no moves yet"
+            add("Accuracy meter: $accText (Human-Like target: ${HumanLikeEngine.ACC_LOW}-${HumanLikeEngine.ACC_HIGH}%)")
         }
-        val accText = if (boardMeter.count > 0) {
-            "${"%.1f".format(boardMeter.mean())}% over ${boardMeter.count} moves"
-        } else "no moves yet"
-        add("Accuracy meter: $accText (Human-Like target: ${HumanLikeEngine.ACC_LOW}-${HumanLikeEngine.ACC_HIGH}%)")
         res?.trail?.forEach { add("! $it") }
     }
 
@@ -551,13 +586,15 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
     fun onWebBoardLost() {
         webAnalysisJob?.cancel()
         webLastObservedBoard = null
+        val ar = settings.value.language.resolveIsArabic()
         _webState.update {
             it.copy(
                 boardDetected = false,
                 isThinking = false,
                 suggestedMove = null,
-                headline = "Looking for a chess board…",
-                detail = "Navigate to a chess board (e.g. lichess.org/analysis or chess.com/analysis).",
+                headline = if (ar) "جارٍ البحث عن رقعة شطرنج…" else "Looking for a chess board…",
+                detail = if (ar) "انتقل إلى رقعة شطرنج (مثل lichess.org أو chess.com)."
+                else "Navigate to a chess board (e.g. lichess.org/training or chess.com/analysis).",
                 isWarning = false,
                 overlayVersion = it.overlayVersion + 1
             )
@@ -617,6 +654,7 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
         cfg: HelperSettings
     ) {
         webAnalysisJob?.cancel()
+        val ar = cfg.language.resolveIsArabic()
         val obs: ObservedPosition? = webTracker.observe(board, last, bottom)
         val mySide = when (cfg.side) {
             SideChoice.WHITE -> 'w'
@@ -634,8 +672,8 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
                     turn = null,
                     isThinking = false,
                     suggestedMove = null,
-                    headline = "Waiting for valid position…",
-                    detail = "A piece may be mid-animation on the page.",
+                    headline = if (ar) "في انتظار وضعية صالحة…" else "Waiting for valid position…",
+                    detail = if (ar) "قد تكون إحدى القطع قيد الحركة على الصفحة." else "A piece may be mid-animation on the page.",
                     isWarning = true,
                     overlayVersion = it.overlayVersion + 1
                 )
@@ -672,18 +710,21 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
                     turnGuessed = obs.turnGuessed,
                     isThinking = false,
                     suggestedMove = null,
-                    headline = "Helper is OFF",
-                    detail = "Toggle Helper ON to draw move suggestions.",
+                    headline = if (ar) "المساعد متوقف" else "Helper is OFF",
+                    detail = if (ar) "قم بتفعيل المساعد لإظهار الأسهم المقترحة." else "Toggle Helper ON to draw move suggestions.",
                     isWarning = false,
                     overlayVersion = it.overlayVersion + 1,
-                    debugLines = buildWebDebug(kind, bottom, mySide, obs, null)
+                    debugLines = buildWebDebug(kind, bottom, mySide, obs, null, ar)
                 )
             }
             return
         }
 
         if (!cfg.bothSides && obs.turn != mySide) {
-            val guessedNote = if (obs.turnGuessed) "\n(Turn was guessed — set My Piece if wrong.)" else ""
+            val guessedNote = if (obs.turnGuessed) {
+                if (ar) "\n(تم تخمين الدور — اضبط خيار «لوني» إذا كان غير صحيح.)"
+                else "\n(Turn was guessed — set My Piece if wrong.)"
+            } else ""
             _webState.update {
                 it.copy(
                     boardDetected = true,
@@ -694,11 +735,15 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
                     turnGuessed = obs.turnGuessed,
                     isThinking = false,
                     suggestedMove = null,
-                    headline = "Waiting for opponent…",
-                    detail = "You play ${ChessCore.sideName(mySide)} • ${ChessCore.sideName(obs.turn)}'s turn.$guessedNote",
+                    headline = if (ar) "في انتظار الخصم…" else "Waiting for opponent…",
+                    detail = if (ar) {
+                        "أنت تلعب بـ ${ChessCore.sideName(mySide, true)} • الدور لـ ${ChessCore.sideName(obs.turn, true)}.$guessedNote"
+                    } else {
+                        "You play ${ChessCore.sideName(mySide)} • ${ChessCore.sideName(obs.turn)}'s turn.$guessedNote"
+                    },
                     isWarning = false,
                     overlayVersion = it.overlayVersion + 1,
-                    debugLines = buildWebDebug(kind, bottom, mySide, obs, null)
+                    debugLines = buildWebDebug(kind, bottom, mySide, obs, null, ar)
                 )
             }
             return
@@ -713,8 +758,12 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
                 turn = obs.turn,
                 turnGuessed = obs.turnGuessed,
                 isThinking = true,
-                headline = "Thinking…",
-                detail = "${if (cfg.aggressive) "Aggressive" else "Normal"} • ${cfg.thinkSpeed.label}",
+                headline = if (ar) "جارٍ التفكير…" else "Thinking…",
+                detail = if (ar) {
+                    "${if (cfg.aggressive) "هجومي" else "كلاسيكي"} • ${cfg.thinkSpeed.label(true)}"
+                } else {
+                    "${if (cfg.aggressive) "Aggressive" else "Normal"} • ${cfg.thinkSpeed.label(false)}"
+                },
                 isWarning = false
             )
         }
@@ -727,7 +776,8 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
                 aggressive = cfg.aggressive,
                 fastMate = cfg.fastMate,
                 avoidDraws = cfg.avoidDraws,
-                useCloudEval = cfg.useCloudEval
+                useCloudEval = cfg.useCloudEval,
+                isArabic = ar
             )
             val res = moveDecider.decide(obs.position, webSeen, webMeter, opts)
             if (res == null) {
@@ -735,8 +785,8 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
                     it.copy(
                         isThinking = false,
                         suggestedMove = null,
-                        headline = "No legal moves found",
-                        detail = "The position appears to be finished.",
+                        headline = if (ar) "لا توجد نقلات قانونية" else "No legal moves found",
+                        detail = if (ar) "يبدو أن المباراة انتهت." else "The position appears to be finished.",
                         isWarning = false,
                         overlayVersion = it.overlayVersion + 1
                     )
@@ -750,8 +800,8 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
                     it.copy(
                         isThinking = false,
                         suggestedMove = null,
-                        headline = "Position changed mid-search",
-                        detail = "Retrying automatically on next move.",
+                        headline = if (ar) "تغيرت الوضعية أثناء البحث" else "Position changed mid-search",
+                        detail = if (ar) "سيتم المحاولة تلقائياً في النقلة التالية." else "Retrying automatically on next move.",
                         isWarning = true,
                         overlayVersion = it.overlayVersion + 1
                     )
@@ -762,12 +812,17 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
             webExpectedAfter = ChessCore.applyMoveToBoard(board, mv)
             webExpectedAcc = res.accuracy
 
-            val evalLine = ChessCore.evalText(res.cp, res.mate)
+            val evalLine = ChessCore.evalText(res.cp, res.mate, ar)
+            val engineRow = if (ar) "المحرك: ${res.engineLabel} (عمق ${res.depth})"
+            else "Engine: ${res.engineLabel} (d${res.depth})"
+            val guessedLine = if (obs.turnGuessed) {
+                if (ar) "(تم تخمين الدور)" else "(Turn was guessed)"
+            } else null
             val detail = listOfNotNull(
                 res.note,
                 evalLine.takeIf { it.isNotEmpty() },
-                "Engine: ${res.engineLabel} (d${res.depth})",
-                if (obs.turnGuessed) "(Turn was guessed)" else null
+                engineRow,
+                guessedLine
             ).joinToString("\n")
 
             _webState.update {
@@ -775,13 +830,13 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
                     isThinking = false,
                     suggestedMove = mv,
                     decision = res,
-                    headline = ChessCore.describeMove(board, mv),
+                    headline = ChessCore.describeMove(board, mv, ar),
                     detail = detail,
                     isWarning = false,
                     overlayVersion = it.overlayVersion + 1,
                     accuracyMean = webMeter.mean(),
                     accuracyCount = webMeter.count,
-                    debugLines = buildWebDebug(kind, bottom, mySide, obs, res)
+                    debugLines = buildWebDebug(kind, bottom, mySide, obs, res, ar)
                 )
             }
         }
@@ -792,19 +847,34 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
         bottom: Char,
         mySide: Char,
         obs: ObservedPosition,
-        res: DecisionResult?
+        res: DecisionResult?,
+        ar: Boolean
     ): List<String> = buildList {
-        add(
-            "Reader: $kind, bottom: ${ChessCore.sideName(bottom)} • I am ${ChessCore.sideName(mySide)} • Turn: ${ChessCore.sideName(obs.turn)}" +
-                if (obs.turnGuessed) " (guessed)" else ""
-        )
-        if (res != null) {
-            add("Engine: ${res.engineLabel} • Depth ${res.depth} • Lines: ${res.candidates.size}")
+        if (ar) {
+            add(
+                "القارئ: $kind، الأسفل: ${ChessCore.sideName(bottom, true)} • لوني: ${ChessCore.sideName(mySide, true)} • الدور: ${ChessCore.sideName(obs.turn, true)}" +
+                    if (obs.turnGuessed) " (تخمين)" else ""
+            )
+            if (res != null) {
+                add("المحرك: ${res.engineLabel} • العمق ${res.depth} • الخطوط: ${res.candidates.size}")
+            }
+            val accText = if (webMeter.count > 0) {
+                "${"%.1f".format(webMeter.mean())}% خلال ${webMeter.count} نقلات"
+            } else "لا توجد نقلات بعد"
+            add("الدقة: $accText (الأسلوب البشري يحافظ على ${HumanLikeEngine.ACC_LOW}-${HumanLikeEngine.ACC_HIGH}%)")
+        } else {
+            add(
+                "Reader: $kind, bottom: ${ChessCore.sideName(bottom)} • I am ${ChessCore.sideName(mySide)} • Turn: ${ChessCore.sideName(obs.turn)}" +
+                    if (obs.turnGuessed) " (guessed)" else ""
+            )
+            if (res != null) {
+                add("Engine: ${res.engineLabel} • Depth ${res.depth} • Lines: ${res.candidates.size}")
+            }
+            val accText = if (webMeter.count > 0) {
+                "${"%.1f".format(webMeter.mean())}% over ${webMeter.count} moves"
+            } else "no moves yet"
+            add("Accuracy: $accText (Human-Like keeps ${HumanLikeEngine.ACC_LOW}-${HumanLikeEngine.ACC_HIGH}%)")
         }
-        val accText = if (webMeter.count > 0) {
-            "${"%.1f".format(webMeter.mean())}% over ${webMeter.count} moves"
-        } else "no moves yet"
-        add("Accuracy: $accText (Human-Like keeps ${HumanLikeEngine.ACC_LOW}-${HumanLikeEngine.ACC_HIGH}%)")
         res?.trail?.forEach { add("! $it") }
     }
 }

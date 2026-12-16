@@ -85,6 +85,7 @@ import com.example.ui.theme.TacticalBlueLight
 @Composable
 fun HelperControlPanel(
     settings: HelperSettings,
+    isArabic: Boolean,
     headline: String,
     detail: String,
     isWarning: Boolean,
@@ -139,7 +140,7 @@ fun HelperControlPanel(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "♞ Chess Helper",
+                    text = stringResource(R.string.helper_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = if (settings.enabled) EmeraldBright else InkSecondary,
                     maxLines = 1,
@@ -170,7 +171,7 @@ fun HelperControlPanel(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Settings,
-                        contentDescription = "Tap to toggle controls, long-press to customize buttons",
+                        contentDescription = stringResource(R.string.cd_gear),
                         tint = if (choosingButtons) EmeraldAccent else InkSecondary,
                         modifier = Modifier.size(20.dp)
                     )
@@ -185,7 +186,7 @@ fun HelperControlPanel(
                     ) {
                         Icon(
                             imageVector = if (collapsed) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
-                            contentDescription = if (collapsed) "Expand panel" else "Collapse panel",
+                            contentDescription = stringResource(if (collapsed) R.string.cd_expand else R.string.cd_collapse),
                             tint = InkSecondary
                         )
                     }
@@ -245,7 +246,7 @@ fun HelperControlPanel(
                         }
                         if (isThinking) {
                             Text(
-                                text = "Analyzing candidate lines…",
+                                text = stringResource(R.string.analyzing_candidates),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = EmeraldAccent
                             )
@@ -277,23 +278,25 @@ fun HelperControlPanel(
 
                     // Customize Buttons Mode (triggered by long-pressing Gear)
                     if (choosingButtons) {
+                        val shownWord = stringResource(R.string.state_shown)
+                        val hiddenWord = stringResource(R.string.state_hidden)
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = "Choose which buttons are shown:",
+                                text = stringResource(R.string.customize_buttons_prompt),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = InkSecondary
                             )
                             HelperFeatureKey.entries.forEach { key ->
                                 val visible = settings.isFeatureVisible(key)
                                 HelperTogglePill(
-                                    label = "${key.displayName}: ${if (visible) "SHOWN" else "HIDDEN"}",
+                                    label = "${key.displayName(isArabic)}: ${if (visible) shownWord else hiddenWord}",
                                     active = visible,
                                     onClick = { onToggleFeatureVisibility(key) },
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
                             HelperTogglePill(
-                                label = "Done customizing",
+                                label = stringResource(R.string.done_customizing),
                                 active = false,
                                 onClick = { choosingButtons = false },
                                 modifier = Modifier.fillMaxWidth()
@@ -303,7 +306,7 @@ fun HelperControlPanel(
                         // 1. Helper ON / OFF
                         if (settings.isFeatureVisible(HelperFeatureKey.POWER)) {
                             HelperTogglePill(
-                                label = "Helper: ${if (settings.enabled) "ON" else "OFF"}",
+                                label = stringResource(if (settings.enabled) R.string.helper_on else R.string.helper_off),
                                 active = settings.enabled,
                                 onClick = onToggleEnabled,
                                 leadingIcon = {
@@ -322,11 +325,10 @@ fun HelperControlPanel(
                         // 2. Engine Mode: Normal vs Aggressive
                         if (settings.isFeatureVisible(HelperFeatureKey.ENGINE)) {
                             HelperTogglePill(
-                                label = if (settings.aggressive) {
-                                    "Engine: AGGRESSIVE — Attacking (tap for Normal)"
-                                } else {
-                                    "Engine: NORMAL — Classical (tap for Aggressive)"
-                                },
+                                label = stringResource(
+                                    if (settings.aggressive) R.string.engine_aggressive_label
+                                    else R.string.engine_normal_label
+                                ),
                                 active = settings.aggressive,
                                 activeBg = AggressiveContainer,
                                 activeBorder = AggressiveAmber,
@@ -355,7 +357,7 @@ fun HelperControlPanel(
                             ) {
                                 if (showMate) {
                                     HelperTogglePill(
-                                        label = "Fast Mate 100%",
+                                        label = stringResource(R.string.fast_mate_label),
                                         active = settings.fastMate,
                                         onClick = onToggleFastMate,
                                         modifier = Modifier
@@ -365,7 +367,7 @@ fun HelperControlPanel(
                                 }
                                 if (showDraws) {
                                     HelperTogglePill(
-                                        label = "Avoid draws",
+                                        label = stringResource(R.string.avoid_draws_label),
                                         active = settings.avoidDraws,
                                         onClick = onToggleAvoidDraws,
                                         modifier = Modifier
@@ -386,7 +388,7 @@ fun HelperControlPanel(
                             ) {
                                 if (showHuman) {
                                     HelperTogglePill(
-                                        label = "Human-Like",
+                                        label = stringResource(R.string.human_like_label),
                                         active = settings.humanLike,
                                         onClick = onToggleHumanLike,
                                         modifier = Modifier
@@ -396,7 +398,9 @@ fun HelperControlPanel(
                                 }
                                 if (showDebug) {
                                     HelperTogglePill(
-                                        label = if (settings.hideDebug) "Debug: Hidden" else "Debug: Visible",
+                                        label = stringResource(
+                                            if (settings.hideDebug) R.string.debug_hidden else R.string.debug_visible
+                                        ),
                                         active = !settings.hideDebug,
                                         onClick = onToggleHideDebug,
                                         modifier = Modifier
@@ -415,7 +419,7 @@ fun HelperControlPanel(
                                 singleLine = true,
                                 placeholder = {
                                     Text(
-                                        "Type your Elo (100–3000, empty = max)",
+                                        stringResource(R.string.elo_placeholder),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = InkMuted
                                     )
@@ -440,6 +444,7 @@ fun HelperControlPanel(
                                     .testTag("elo_input")
                             )
 
+                            val maxLabel = stringResource(R.string.elo_max)
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -452,7 +457,7 @@ fun HelperControlPanel(
                                         color = if (isSelected) TacticalBlue else SlateButton
                                     ) {
                                         Text(
-                                            text = if (preset.isEmpty()) "Max" else preset,
+                                            text = if (preset.isEmpty()) maxLabel else preset,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = InkPrimary,
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -472,7 +477,7 @@ fun HelperControlPanel(
                             ) {
                                 if (showThink) {
                                     HelperTogglePill(
-                                        label = "Think: ${settings.thinkSpeed.label}",
+                                        label = stringResource(R.string.think_prefix, settings.thinkSpeed.label(isArabic)),
                                         active = false,
                                         onClick = onCycleThink,
                                         modifier = Modifier
@@ -482,7 +487,7 @@ fun HelperControlPanel(
                                 }
                                 if (showSide) {
                                     HelperTogglePill(
-                                        label = "My piece: ${settings.side.label}",
+                                        label = stringResource(R.string.my_piece_prefix, settings.side.label(isArabic)),
                                         active = false,
                                         onClick = onCycleSide,
                                         modifier = Modifier
@@ -496,11 +501,9 @@ fun HelperControlPanel(
                         // 7. Both sides
                         if (settings.isFeatureVisible(HelperFeatureKey.BOTH)) {
                             HelperTogglePill(
-                                label = if (settings.bothSides) {
-                                    "Both sides: ON (show every turn)"
-                                } else {
-                                    "Both sides: OFF (my turn only)"
-                                },
+                                label = stringResource(
+                                    if (settings.bothSides) R.string.both_sides_on else R.string.both_sides_off
+                                ),
                                 active = settings.bothSides,
                                 onClick = onToggleBothSides,
                                 modifier = Modifier
@@ -512,7 +515,9 @@ fun HelperControlPanel(
                         // 8. Auto move (Practice board)
                         if (settings.isFeatureVisible(HelperFeatureKey.AUTO)) {
                             HelperTogglePill(
-                                label = "Auto move (Practice): ${if (settings.autoMovePractice) "ON" else "OFF"}",
+                                label = stringResource(
+                                    if (settings.autoMovePractice) R.string.auto_move_on else R.string.auto_move_off
+                                ),
                                 active = settings.autoMovePractice,
                                 onClick = onRequestAutoMove,
                                 modifier = Modifier
@@ -524,7 +529,7 @@ fun HelperControlPanel(
                         // 9. How to use
                         if (settings.isFeatureVisible(HelperFeatureKey.HOWTO)) {
                             HelperTogglePill(
-                                label = if (howToOpen) "Hide guide" else "How to use & Fair Play",
+                                label = stringResource(if (howToOpen) R.string.hide_guide else R.string.show_guide),
                                 active = howToOpen,
                                 onClick = { howToOpen = !howToOpen },
                                 leadingIcon = {
@@ -625,12 +630,12 @@ fun AutoMoveFairPlayDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldDeep, contentColor = InkPrimary),
                 modifier = Modifier.testTag("confirm_auto_move_button")
             ) {
-                Text("Enable for Practice")
+                Text(stringResource(R.string.fair_play_confirm))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = InkSecondary)
+                Text(stringResource(R.string.action_cancel), color = InkSecondary)
             }
         }
     )

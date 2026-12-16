@@ -3,10 +3,12 @@ package com.example.chess
 import kotlin.math.roundToLong
 import kotlin.random.Random
 
-enum class ThinkSpeed(val index: Int, val label: String, val ms: Long) {
-    FAST(0, "Fast", 500L),
-    NORMAL(1, "Normal", 1200L),
-    DEEP(2, "Deep", 3500L);
+enum class ThinkSpeed(val index: Int, val labelEn: String, val labelAr: String, val ms: Long) {
+    FAST(0, "Fast", "سريع", 500L),
+    NORMAL(1, "Normal", "متوسط", 1200L),
+    DEEP(2, "Deep", "عميق", 3500L);
+
+    fun label(isArabic: Boolean = false): String = if (isArabic) labelAr else labelEn
 
     fun next(): ThinkSpeed = when (this) {
         FAST -> NORMAL
@@ -19,10 +21,12 @@ enum class ThinkSpeed(val index: Int, val label: String, val ms: Long) {
     }
 }
 
-enum class SideChoice(val code: String, val label: String) {
-    AUTO("auto", "Auto"),
-    WHITE("w", "White"),
-    BLACK("b", "Black");
+enum class SideChoice(val code: String, val labelEn: String, val labelAr: String) {
+    AUTO("auto", "Auto", "تلقائي"),
+    WHITE("w", "White", "أبيض"),
+    BLACK("b", "Black", "أسود");
+
+    fun label(isArabic: Boolean = false): String = if (isArabic) labelAr else labelEn
 
     fun next(): SideChoice = when (this) {
         AUTO -> WHITE
@@ -58,7 +62,8 @@ data class DecisionOptions(
     val aggressive: Boolean = false,
     val fastMate: Boolean = true,
     val avoidDraws: Boolean = false,
-    val useCloudEval: Boolean = true
+    val useCloudEval: Boolean = true,
+    val isArabic: Boolean = false
 )
 
 enum class MoveKind { BEST, ATTACK, MATE, HUMAN }
@@ -78,8 +83,7 @@ data class DecisionResult(
 
 /**
  * Exact Kotlin port of decide(ctx) from the Chess Helper specification,
- * coordinating Aggressive mode, Fast Checkmate, Human-Like 70-85% accuracy steering,
- * Elo calibration, and Avoid Draws repetition checks.
+ * with bilingual English & Arabic explanations.
  */
 class MoveDecider(
     private val searchEngine: SearchEngine = SearchEngine(),
@@ -98,6 +102,7 @@ class MoveDecider(
         val budget = opts.thinkSpeed.ms
         val elo = opts.elo
         val weakened = opts.humanLike || elo > 0
+        val ar = opts.isArabic
         val trail = mutableListOf<String>()
 
         fun makeResult(
@@ -121,7 +126,7 @@ class MoveDecider(
             trail = trail.toList()
         )
 
-        // 1. Aggressive mode (unweakened): Attacking engine move checked for safety against Classical engine
+        // 1. Aggressive mode (unweakened)
         if (opts.aggressive && !weakened) {
             val attOut = searchEngine.analyze(
                 pos = position,
@@ -132,27 +137,31 @@ class MoveDecider(
             val attMate = attOut.candidates.filter { (it.mate ?: 0) > 0 }.minByOrNull { it.mate!! }
             if (attMate != null) {
                 val m = attMate.mate!!
+                val note = if (ar) "هجومي: كش مات إجباري في $m ${if (m == 1) "نقلة!" else "نقلات!"}"
+                else "Aggressive: forced mate in $m ${if (m == 1) "move!" else "moves!"}"
                 return makeResult(
                     cand = attMate,
                     kind = MoveKind.MATE,
-                    note = "Aggressive: forced mate in $m ${if (m == 1) "move!" else "moves!"}",
-                    engineLabel = "Aggressive Engine",
+                    note = note,
+                    engineLabel = if (ar) "المحرك الهجومي" else "Aggressive Engine",
                     allLines = attOut.candidates,
                     depth = attOut.depthReached
                 )
             }
 
-            val clsOut = analyzeNormalOrCloud(position, fen, turn, budget, 8, opts.useCloudEval, trail)
+            val clsOut = analyzeNormalOrCloud(position, fen, turn, budget, 8, opts.useCloudEval, ar, trail)
             val lines = clsOut.candidates
             if (lines.isEmpty()) return null
             val top = HumanLikeEngine.lineScore(lines[0])
             val clsMate = lines.filter { (it.mate ?: 0) > 0 }.minByOrNull { it.mate!! }
             if (clsMate != null) {
                 val m = clsMate.mate!!
+                val note = if (ar) "كش مات إجباري في $m ${if (m == 1) "نقلة!" else "نقلات!"}"
+                else "Forced mate in $m ${if (m == 1) "move!" else "moves!"}"
                 return makeResult(
                     cand = clsMate,
                     kind = MoveKind.MATE,
-                    note = "Forced mate in $m ${if (m == 1) "move!" else "moves!"}",
+                    note = note,
                     engineLabel = clsOut.engineLabel,
                     allLines = lines,
                     depth = clsOut.depthReached
@@ -165,16 +174,18 @@ class MoveDecider(
                 val hit = lines.indexOfFirst { it.move == attBest && HumanLikeEngine.lineScore(it) >= top - tol }
                 if (hit >= 0) {
                     val same = hit == 0
-                    val note = if (same) {
-                        "Aggressive: attacking move, and Classical agrees it is best"
+                    val note = if (ar) {
+                        if (same) "هجومي: نقلة هجومية يتفق المحرك الكلاسيكي أنها الأفضل"
+                        else "هجومي: نقلة هجومية مصنفة آمنة ضمن الحد المسموح"
                     } else {
-                        "Aggressive: attacking move rated safe within tolerance"
+                        if (same) "Aggressive: attacking move, and Classical agrees it is best"
+                        else "Aggressive: attacking move rated safe within tolerance"
                     }
                     return makeResult(
                         cand = lines[hit],
                         kind = MoveKind.ATTACK,
                         note = note,
-                        engineLabel = "Aggressive + ${clsOut.engineLabel}",
+                        engineLabel = if (ar) "هجومي + ${clsOut.engineLabel}" else "Aggressive + ${clsOut.engineLabel}",
                         allLines = lines,
                         depth = clsOut.depthReached
                     )
@@ -188,7 +199,7 @@ class MoveDecider(
                 return makeResult(
                     cand = healthyCheck,
                     kind = MoveKind.ATTACK,
-                    note = "Aggressive: a check that keeps the position healthy",
+                    note = if (ar) "هجومي: كش يحافظ على سلامة الوضعية" else "Aggressive: a check that keeps the position healthy",
                     engineLabel = clsOut.engineLabel,
                     allLines = lines,
                     depth = clsOut.depthReached
@@ -198,7 +209,7 @@ class MoveDecider(
             return makeResult(
                 cand = lines[0],
                 kind = MoveKind.BEST,
-                note = "Aggressive: nothing safe to attack with, playing the best move",
+                note = if (ar) "هجومي: لا يوجد هجوم آمن، اختيار أفضل نقلة" else "Aggressive: nothing safe to attack with, playing the best move",
                 engineLabel = clsOut.engineLabel,
                 allLines = lines,
                 depth = clsOut.depthReached
@@ -227,11 +238,13 @@ class MoveDecider(
             val attMate = attOut.candidates.filter { (it.mate ?: 0) > 0 }.minByOrNull { it.mate!! }
             if (attMate != null) {
                 val m = attMate.mate!!
+                val note = if (ar) "هجومي: كش مات إجباري في $m ${if (m == 1) "نقلة!" else "نقلات!"}"
+                else "Aggressive: forced mate in $m ${if (m == 1) "move!" else "moves!"}"
                 return makeResult(
                     cand = attMate,
                     kind = MoveKind.MATE,
-                    note = "Aggressive: forced mate in $m ${if (m == 1) "move!" else "moves!"}",
-                    engineLabel = "Aggressive Engine",
+                    note = note,
+                    engineLabel = if (ar) "المحرك الهجومي" else "Aggressive Engine",
                     allLines = attOut.candidates,
                     depth = attOut.depthReached
                 )
@@ -247,6 +260,7 @@ class MoveDecider(
             movetimeMs = searchBudget,
             multiPv = multiPv,
             allowCloud = opts.useCloudEval && !weakened,
+            isArabic = ar,
             trail = trail
         )
         val lines = got.candidates
@@ -255,10 +269,12 @@ class MoveDecider(
         val mateCand = lines.filter { (it.mate ?: 0) > 0 }.minByOrNull { it.mate!! }
         if ((opts.fastMate || opts.aggressive) && mateCand != null) {
             val m = mateCand.mate!!
+            val note = if (ar) "كش مات سريع: كش مات إجباري في $m ${if (m == 1) "نقلة!" else "نقلات!"}"
+            else "Fast checkmate: forced mate in $m ${if (m == 1) "move!" else "moves!"}"
             return makeResult(
                 cand = mateCand,
                 kind = MoveKind.MATE,
-                note = "Fast checkmate: forced mate in $m ${if (m == 1) "move!" else "moves!"}",
+                note = note,
                 engineLabel = got.engineLabel,
                 allLines = lines,
                 depth = got.depthReached
@@ -275,14 +291,24 @@ class MoveDecider(
 
             val picked = HumanLikeEngine.humanPick(board, lines, elo, meter, rng, boost)
             val chosen = lines[picked.index]
-            val labelPrefix = (if (opts.aggressive) "Aggressive + " else "") +
-                "Human-Like" + (if (elo > 0) " (Elo $elo)" else "")
-            val reason = if (picked.index == 0) "the best move this time" else "a move a person could play"
-            val engineName = got.engineLabel + if (aggressiveIdea != null) " + Aggressive" else ""
+            val note = if (ar) {
+                val prefix = (if (opts.aggressive) "هجومي + " else "") +
+                    "لعب بشري" + (if (elo > 0) " (Elo $elo)" else "")
+                val reason = if (picked.index == 0) "أفضل نقلة هذه المرة" else "نقلة طبيعية قد يلعبها إنسان"
+                "$prefix: $reason"
+            } else {
+                val prefix = (if (opts.aggressive) "Aggressive + " else "") +
+                    "Human-Like" + (if (elo > 0) " (Elo $elo)" else "")
+                val reason = if (picked.index == 0) "the best move this time" else "a move a person could play"
+                "$prefix: $reason"
+            }
+            val engineName = got.engineLabel + if (aggressiveIdea != null) {
+                if (ar) " + هجومي" else " + Aggressive"
+            } else ""
             return makeResult(
                 cand = chosen,
                 kind = if (picked.index == 0) MoveKind.BEST else MoveKind.HUMAN,
-                note = "$labelPrefix: $reason",
+                note = note,
                 engineLabel = engineName,
                 allLines = lines,
                 depth = got.depthReached,
@@ -299,13 +325,22 @@ class MoveDecider(
                 }
             }
             val chosen = lines[idxPick]
-            val prefix = (if (opts.aggressive) "Aggressive + " else "") + "Elo $elo"
-            val reason = if (idxPick == 0) "the best move this time" else "a human-like slip at this Elo"
-            val engineName = got.engineLabel + if (aggressiveIdea != null) " + Aggressive" else ""
+            val note = if (ar) {
+                val prefix = (if (opts.aggressive) "هجومي + " else "") + "تقييم $elo"
+                val reason = if (idxPick == 0) "أفضل نقلة هذه المرة" else "نقلة بمستوى هذا التقييم"
+                "$prefix: $reason"
+            } else {
+                val prefix = (if (opts.aggressive) "Aggressive + " else "") + "Elo $elo"
+                val reason = if (idxPick == 0) "the best move this time" else "a human-like slip at this Elo"
+                "$prefix: $reason"
+            }
+            val engineName = got.engineLabel + if (aggressiveIdea != null) {
+                if (ar) " + هجومي" else " + Aggressive"
+            } else ""
             return makeResult(
                 cand = chosen,
                 kind = if (idxPick == 0) MoveKind.BEST else MoveKind.HUMAN,
-                note = "$prefix: $reason",
+                note = note,
                 engineLabel = engineName,
                 allLines = lines,
                 depth = got.depthReached
@@ -314,7 +349,7 @@ class MoveDecider(
 
         // Standard best move + Avoid Draws check
         var pickIdx = 0
-        var note = "The best move"
+        var note = if (ar) "أفضل نقلة" else "The best move"
         if (opts.avoidDraws && lines.size > 1) {
             fun nextKey(m: String): String =
                 ChessCore.applyUci(board, m).concatToString() + ChessCore.other(turn)
@@ -328,7 +363,8 @@ class MoveDecider(
                 }
                 if (alt > 0) {
                     pickIdx = alt
-                    note = "Draw avoided: you are better, playing on for the win"
+                    note = if (ar) "تم تجنب التعادل: لديك أفضلية، الاستمرار للعب على الفوز"
+                    else "Draw avoided: you are better, playing on for the win"
                 }
             }
         }
@@ -349,21 +385,31 @@ class MoveDecider(
         movetimeMs: Long,
         multiPv: Int,
         allowCloud: Boolean,
+        isArabic: Boolean,
         trail: MutableList<String>
     ): SearchOutput {
         if (allowCloud && multiPv <= 5) {
             val cloud = cloudClient.fetchCloudEval(fen, turn, multiPv)
             if (cloud != null && cloud.candidates.isNotEmpty()) {
-                // Verify top cloud move is legal in current position
                 val legalSet = ChessCore.generateLegalMoves(position).map { it.toUci() }.toSet()
                 val validCloud = cloud.candidates.filter { it.move in legalSet }
                 if (validCloud.isNotEmpty()) {
-                    return cloud.copy(bestMove = validCloud.first().move, candidates = validCloud)
+                    return cloud.copy(
+                        bestMove = validCloud.first().move,
+                        candidates = validCloud,
+                        engineLabel = if (isArabic) "سحابة Lichess" else "Lichess Cloud"
+                    )
                 }
             } else {
-                trail.add("Lichess Cloud had no cached eval; used on-device engine")
+                trail.add(
+                    if (isArabic) "لا يوجد تقييم سحابي محفوظ؛ تم استخدام المحرك المحلي"
+                    else "Lichess Cloud had no cached eval; used on-device engine"
+                )
             }
         }
-        return searchEngine.analyze(position, movetimeMs, multiPv, EngineProfile.CLASSICAL)
+        val out = searchEngine.analyze(position, movetimeMs, multiPv, EngineProfile.CLASSICAL)
+        return out.copy(
+            engineLabel = if (isArabic) "المحرك الكلاسيكي" else out.engineLabel
+        )
     }
 }

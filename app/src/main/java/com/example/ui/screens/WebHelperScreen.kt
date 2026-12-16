@@ -58,11 +58,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.R
 import com.example.data.HelperFeatureKey
 import com.example.data.HelperSettings
 import com.example.ui.WebHelperUiState
@@ -80,13 +82,13 @@ import com.example.ui.theme.SlateVoid
 import com.example.ui.theme.TacticalBlue
 import com.example.web.WebBoardBridgeScript
 
-private data class QuickSite(val label: String, val url: String)
+private data class QuickSite(val id: String, val labelRes: Int, val url: String)
 
 private val QUICK_SITES = listOf(
-    QuickSite("Lichess Puzzles", "https://lichess.org/training"),
-    QuickSite("Lichess Analysis", "https://lichess.org/analysis"),
-    QuickSite("Chess.com Analysis", "https://www.chess.com/analysis"),
-    QuickSite("Lichess vs Computer", "https://lichess.org/?user=computer#ai")
+    QuickSite("lichess_puzzles", R.string.site_lichess_puzzles, "https://lichess.org/training"),
+    QuickSite("lichess_analysis", R.string.site_lichess_analysis, "https://lichess.org/analysis"),
+    QuickSite("chesscom_analysis", R.string.site_chesscom_analysis, "https://www.chess.com/analysis"),
+    QuickSite("lichess_cpu", R.string.site_lichess_cpu, "https://lichess.org/?user=computer#ai")
 )
 
 private class AndroidChessJsBridge(
@@ -123,6 +125,7 @@ private fun cleanupWebView(wv: WebView) {
 fun WebHelperScreen(
     webState: WebHelperUiState,
     settings: HelperSettings,
+    isArabic: Boolean,
     onUrlChanged: (String, String?) -> Unit,
     onBoardPayload: (String) -> Unit,
     onBoardLost: () -> Unit,
@@ -217,7 +220,11 @@ fun WebHelperScreen(
                     onClick = { webViewRef?.takeIf { !rendererCrashed && it.canGoBack() }?.goBack() },
                     modifier = Modifier.testTag("web_back_button")
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = InkPrimary)
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.cd_back),
+                        tint = InkPrimary
+                    )
                 }
 
                 OutlinedTextField(
@@ -232,7 +239,7 @@ fun WebHelperScreen(
                             modifier = Modifier.size(18.dp)
                         )
                     },
-                    placeholder = { Text("Enter chess website URL…", color = InkMuted) },
+                    placeholder = { Text(stringResource(R.string.web_url_placeholder), color = InkMuted) },
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Uri,
                         imeAction = ImeAction.Go
@@ -257,7 +264,11 @@ fun WebHelperScreen(
                     },
                     modifier = Modifier.testTag("web_reload_button")
                 ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Reload", tint = InkPrimary)
+                    Icon(
+                        Icons.Filled.Refresh,
+                        contentDescription = stringResource(R.string.cd_reload),
+                        tint = InkPrimary
+                    )
                 }
             }
 
@@ -271,10 +282,10 @@ fun WebHelperScreen(
                         onClick = { navigateTo(site.url) },
                         shape = RoundedCornerShape(8.dp),
                         color = if (active) TacticalBlue else SlateButton,
-                        modifier = Modifier.testTag("quick_site_${site.label.lowercase().replace(' ', '_')}")
+                        modifier = Modifier.testTag("quick_site_${site.id}")
                     ) {
                         Text(
-                            text = site.label,
+                            text = stringResource(site.labelRes),
                             style = MaterialTheme.typography.labelSmall,
                             color = InkPrimary,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
@@ -318,14 +329,14 @@ fun WebHelperScreen(
                     )
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        text = "Browser page ran out of memory",
+                        text = stringResource(R.string.web_oom_title),
                         style = MaterialTheme.typography.titleMedium,
                         color = InkPrimary,
                         textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "The web renderer restarted safely. Tap below to reload the chess page or choose another shortcut above.",
+                        text = stringResource(R.string.web_oom_body),
                         style = MaterialTheme.typography.bodySmall,
                         color = InkSecondary,
                         textAlign = TextAlign.Center
@@ -336,7 +347,7 @@ fun WebHelperScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = TacticalBlue),
                         modifier = Modifier.testTag("web_recover_button")
                     ) {
-                        Text("Reload Chess Page")
+                        Text(stringResource(R.string.web_oom_reload))
                     }
                 }
             } else {
@@ -440,6 +451,7 @@ fun WebHelperScreen(
         ) {
             HelperControlPanel(
                 settings = settings,
+                isArabic = isArabic,
                 headline = webState.headline,
                 detail = webState.detail,
                 isWarning = webState.isWarning,

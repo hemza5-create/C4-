@@ -1,5 +1,9 @@
 package com.example
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Configuration
+import android.content.res.Resources
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -30,18 +34,26 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.AppLanguage
 import com.example.ui.ChessHelperViewModel
+import java.util.Locale
 import com.example.ui.components.AutoMoveFairPlayDialog
 import com.example.ui.screens.BoardScreen
 import com.example.ui.screens.ControlsScreen
@@ -65,6 +77,13 @@ private enum class AppDestination(
     CONTROLS("controls", R.string.nav_controls, Icons.Filled.Tune, Icons.Outlined.Tune)
 }
 
+private class LocalizedActivityContext(
+    base: Context,
+    private val localizedResources: Resources
+) : ContextWrapper(base) {
+    override fun getResources(): Resources = localizedResources
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,9 +92,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         )
         setContent {
-            ChessHelperTheme {
-                ChessHelperApp()
-            }
+            ChessHelperApp()
         }
     }
 }
@@ -89,6 +106,24 @@ private fun ChessHelperApp(
     val webState by viewModel.webState.collectAsStateWithLifecycle()
     val showAutoDialog by viewModel.showAutoMoveDialog.collectAsStateWithLifecycle()
 
+    val baseContext = LocalContext.current
+    val baseConfig = LocalConfiguration.current
+    val isArabic = settings.language.resolveIsArabic()
+
+    val (localizedContext, localizedConfig) = remember(baseContext, baseConfig, settings.language) {
+        val targetLocale = when (settings.language) {
+            AppLanguage.ARABIC -> Locale("ar")
+            AppLanguage.ENGLISH -> Locale.ENGLISH
+            AppLanguage.SYSTEM -> Locale.getDefault()
+        }
+        val config = Configuration(baseConfig).apply {
+            setLocale(targetLocale)
+            setLayoutDirection(targetLocale)
+        }
+        val resContext = baseContext.createConfigurationContext(config)
+        LocalizedActivityContext(baseContext, resContext.resources) to config
+    }
+
     var currentTab by rememberSaveable { mutableStateOf(AppDestination.BOARD) }
 
     // Return to Board screen when pressing system Back on secondary tabs
@@ -96,7 +131,13 @@ private fun ChessHelperApp(
         currentTab = AppDestination.BOARD
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    CompositionLocalProvider(
+        LocalContext provides localizedContext,
+        LocalConfiguration provides localizedConfig,
+        LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
+    ) {
+        ChessHelperTheme(isArabic = isArabic) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useRail = maxWidth >= 680.dp
 
         Scaffold(
@@ -175,6 +216,8 @@ private fun ChessHelperApp(
                         AppDestination.BOARD -> BoardScreen(
                             boardState = boardState,
                             settings = settings,
+                            isArabic = isArabic,
+                            onToggleLanguage = viewModel::toggleLanguage,
                             onSquareTap = viewModel::onSquareTap,
                             onPromotionSelect = viewModel::onPromotionSelected,
                             onPromotionCancel = viewModel::cancelPromotion,
@@ -204,6 +247,7 @@ private fun ChessHelperApp(
                         AppDestination.WEB -> WebHelperScreen(
                             webState = webState,
                             settings = settings,
+                            isArabic = isArabic,
                             onUrlChanged = viewModel::updateWebUrl,
                             onBoardPayload = viewModel::onWebBoardPayload,
                             onBoardLost = viewModel::onWebBoardLost,
@@ -225,6 +269,8 @@ private fun ChessHelperApp(
                         AppDestination.CONTROLS -> ControlsScreen(
                             settings = settings,
                             boardState = boardState,
+                            isArabic = isArabic,
+                            onSelectLanguage = viewModel::setLanguage,
                             onToggleEnabled = viewModel::toggleEnabled,
                             onToggleAggressive = viewModel::toggleAggressive,
                             onToggleFastMate = viewModel::toggleFastMate,
@@ -244,12 +290,14 @@ private fun ChessHelperApp(
                 }
             }
         }
-    }
+            }
 
-    if (showAutoDialog) {
-        AutoMoveFairPlayDialog(
-            onConfirm = viewModel::confirmAutoMoveEnable,
-            onDismiss = viewModel::dismissAutoMoveDialog
-        )
+            if (showAutoDialog) {
+                AutoMoveFairPlayDialog(
+                    onConfirm = viewModel::confirmAutoMoveEnable,
+                    onDismiss = viewModel::dismissAutoMoveDialog
+                )
+            }
+        }
     }
 }

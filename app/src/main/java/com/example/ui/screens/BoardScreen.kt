@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -44,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,10 +53,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.chess.ChessCore
 import com.example.chess.MoveKind
 import com.example.chess.PresetPosition
@@ -90,6 +96,8 @@ import kotlin.math.abs
 fun BoardScreen(
     boardState: BoardUiState,
     settings: HelperSettings,
+    isArabic: Boolean,
+    onToggleLanguage: () -> Unit,
     onSquareTap: (Int) -> Unit,
     onPromotionSelect: (Char) -> Unit,
     onPromotionCancel: () -> Unit,
@@ -140,16 +148,23 @@ fun BoardScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Analysis Board",
+                            text = stringResource(R.string.board_title),
                             style = MaterialTheme.typography.headlineSmall,
                             color = InkPrimary
                         )
                         val modeSubtitle = buildString {
-                            append(if (settings.aggressive) "Aggressive" else "Normal")
-                            if (settings.humanLike) append(" • Human-Like")
+                            append(
+                                if (settings.aggressive) {
+                                    if (isArabic) "هجومي" else "Aggressive"
+                                } else {
+                                    if (isArabic) "كلاسيكي" else "Normal"
+                                }
+                            )
+                            if (settings.humanLike) append(if (isArabic) " • بشري" else " • Human-Like")
                             val elo = settings.eloNumber()
                             if (elo > 0) append(" • Elo $elo")
-                            append(" • ${ChessCore.sideName(boardState.position.turn)} to move")
+                            val sideWord = ChessCore.sideName(boardState.position.turn, isArabic)
+                            append(if (isArabic) " • دور $sideWord" else " • $sideWord to move")
                         }
                         Text(
                             text = modeSubtitle,
@@ -160,7 +175,35 @@ fun BoardScreen(
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            onClick = onToggleLanguage,
+                            shape = RoundedCornerShape(10.dp),
+                            color = SlateButton,
+                            modifier = Modifier.testTag("toggle_language_chip")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.Translate,
+                                    contentDescription = stringResource(R.string.cd_switch_language),
+                                    tint = TacticalBlueLight,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (isArabic) "EN" else "عربي",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = InkPrimary
+                                )
+                            }
+                        }
+
                         Surface(
                             onClick = onTogglePlayVsCpu,
                             shape = RoundedCornerShape(10.dp),
@@ -174,12 +217,14 @@ fun BoardScreen(
                             ) {
                                 Icon(
                                     Icons.Filled.SmartToy,
-                                    contentDescription = "Play vs Computer",
+                                    contentDescription = stringResource(R.string.cd_play_vs_cpu),
                                     tint = if (settings.playVsComputer) EmeraldAccent else InkSecondary,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = if (settings.playVsComputer) "vs CPU" else "Free",
+                                    text = stringResource(
+                                        if (settings.playVsComputer) R.string.mode_vs_cpu else R.string.mode_free
+                                    ),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = InkPrimary
                                 )
@@ -194,7 +239,10 @@ fun BoardScreen(
                             ),
                             modifier = Modifier.testTag("cycle_board_theme_button")
                         ) {
-                            Icon(Icons.Filled.Palette, contentDescription = "Switch board theme")
+                            Icon(
+                                Icons.Filled.Palette,
+                                contentDescription = stringResource(R.string.cd_switch_board_theme)
+                            )
                         }
                     }
                 }
@@ -238,7 +286,7 @@ fun BoardScreen(
                 ) {
                     ToolbarChipButton(
                         icon = { Icon(Icons.AutoMirrored.Filled.Undo, null, Modifier.size(18.dp)) },
-                        label = "Undo",
+                        label = stringResource(R.string.action_undo),
                         enabled = boardState.history.isNotEmpty(),
                         onClick = onUndo,
                         modifier = Modifier
@@ -247,7 +295,7 @@ fun BoardScreen(
                     )
                     ToolbarChipButton(
                         icon = { Icon(Icons.Filled.SwapVert, null, Modifier.size(18.dp)) },
-                        label = "Flip",
+                        label = stringResource(R.string.action_flip),
                         onClick = onFlip,
                         modifier = Modifier
                             .weight(1f)
@@ -255,7 +303,7 @@ fun BoardScreen(
                     )
                     ToolbarChipButton(
                         icon = { Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp)) },
-                        label = "Reset",
+                        label = stringResource(R.string.action_reset),
                         onClick = onReset,
                         modifier = Modifier
                             .weight(1f)
@@ -263,7 +311,7 @@ fun BoardScreen(
                     )
                     ToolbarChipButton(
                         icon = { Icon(Icons.Filled.Extension, null, Modifier.size(18.dp)) },
-                        label = "Puzzles",
+                        label = stringResource(R.string.action_puzzles),
                         onClick = { showPresetsSheet = true },
                         modifier = Modifier
                             .weight(1f)
@@ -286,23 +334,30 @@ fun BoardScreen(
             // Move History Ribbon
             if (boardState.history.isNotEmpty()) {
                 item {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        items(boardState.history) { entry ->
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = SlateCard,
-                                modifier = Modifier.border(1.dp, SlateOutline.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                            ) {
-                                val prefix = if (entry.isWhite) "${entry.moveNumber}. " else "${entry.moveNumber}... "
-                                Text(
-                                    text = "$prefix${entry.san}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = InkPrimary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(boardState.history) { entry ->
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = SlateCard,
+                                    modifier = Modifier.border(
+                                        1.dp,
+                                        SlateOutline.copy(alpha = 0.5f),
+                                        RoundedCornerShape(8.dp)
+                                    )
+                                ) {
+                                    val prefix =
+                                        if (entry.isWhite) "${entry.moveNumber}. " else "${entry.moveNumber}... "
+                                    Text(
+                                        text = "$prefix${entry.san}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = InkPrimary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -313,6 +368,7 @@ fun BoardScreen(
             item {
                 HelperControlPanel(
                     settings = settings,
+                    isArabic = isArabic,
                     headline = boardState.statusHeadline,
                     detail = boardState.statusDetail,
                     isWarning = false,
@@ -348,7 +404,7 @@ fun BoardScreen(
         AlertDialog(
             onDismissRequest = onPromotionCancel,
             containerColor = SlateCard,
-            title = { Text("Promote Pawn", color = InkPrimary) },
+            title = { Text(stringResource(R.string.promote_title), color = InkPrimary) },
             text = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -373,7 +429,7 @@ fun BoardScreen(
             confirmButton = {},
             dismissButton = {
                 TextButton(onClick = onPromotionCancel) {
-                    Text("Cancel", color = InkSecondary)
+                    Text(stringResource(R.string.action_cancel), color = InkSecondary)
                 }
             }
         )
@@ -387,6 +443,7 @@ fun BoardScreen(
         ) {
             PresetsAndFenSheet(
                 currentFen = boardState.position.toFen(),
+                isArabic = isArabic,
                 onSelectPreset = {
                     onLoadPreset(it)
                     showPresetsSheet = false
@@ -408,11 +465,11 @@ private fun RecommendationBanner(
 ) {
     val kind = state.suggestion?.kind
     val (badgeText, badgeBg, badgeInk) = when (kind) {
-        MoveKind.MATE -> Triple("FAST MATE", CheckmateContainer, CheckmateRed)
-        MoveKind.ATTACK -> Triple("AGGRESSIVE", AggressiveContainer, AggressiveAmber)
-        MoveKind.HUMAN -> Triple("HUMAN-LIKE", EmeraldDeep, EmeraldAccent)
-        MoveKind.BEST -> Triple("BEST MOVE", TacticalBlueDim, TacticalBlueLight)
-        null -> Triple("STANDBY", SlateButton, InkSecondary)
+        MoveKind.MATE -> Triple(stringResource(R.string.badge_fast_mate), CheckmateContainer, CheckmateRed)
+        MoveKind.ATTACK -> Triple(stringResource(R.string.badge_aggressive), AggressiveContainer, AggressiveAmber)
+        MoveKind.HUMAN -> Triple(stringResource(R.string.badge_human_like), EmeraldDeep, EmeraldAccent)
+        MoveKind.BEST -> Triple(stringResource(R.string.badge_best_move), TacticalBlueDim, TacticalBlueLight)
+        null -> Triple(stringResource(R.string.badge_standby), SlateButton, InkSecondary)
     }
 
     Surface(
@@ -483,7 +540,7 @@ private fun RecommendationBanner(
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Play", style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(R.string.action_play), style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -507,48 +564,52 @@ private fun CandidateLinesCard(
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = "ENGINE CANDIDATE LINES (MULTIPV)",
+                text = stringResource(R.string.multipv_header),
                 style = MaterialTheme.typography.labelSmall,
                 color = InkMuted
             )
-            candidates.forEachIndexed { index, cand ->
-                val isChosen = cand.move == chosenMove
-                val scoreLabel = when {
-                    cand.mate != null -> "${if (cand.mate > 0) "+" else "-"}M${abs(cand.mate)}"
-                    cand.cp != null -> {
-                        val v = cand.cp / 100.0
-                        "${if (v >= 0) "+" else ""}${"%.2f".format(v)}"
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    candidates.forEachIndexed { index, cand ->
+                        val isChosen = cand.move == chosenMove
+                        val scoreLabel = when {
+                            cand.mate != null -> "${if (cand.mate > 0) "+" else "-"}M${abs(cand.mate)}"
+                            cand.cp != null -> {
+                                val v = cand.cp / 100.0
+                                "${if (v >= 0) "+" else ""}${"%.2f".format(v)}"
+                            }
+                            else -> "0.00"
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isChosen) TacticalBlueDim else SlateCard.copy(alpha = 0.6f))
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "#${index + 1}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkMuted
+                            )
+                            Text(
+                                text = scoreLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isChosen) TacticalBlueLight else EmeraldAccent
+                            )
+                            Text(
+                                text = cand.pv.take(5).joinToString(" "),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = InkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
-                    else -> "0.00"
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (isChosen) TacticalBlueDim else SlateCard.copy(alpha = 0.6f))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "#${index + 1}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = InkMuted
-                    )
-                    Text(
-                        text = scoreLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isChosen) TacticalBlueLight else EmeraldAccent
-                    )
-                    Text(
-                        text = cand.pv.take(5).joinToString(" "),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = InkPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
                 }
             }
         }
@@ -590,6 +651,7 @@ private fun ToolbarChipButton(
 @Composable
 private fun PresetsAndFenSheet(
     currentFen: String,
+    isArabic: Boolean,
     onSelectPreset: (PresetPosition) -> Unit,
     onApplyFen: (String) -> Boolean
 ) {
@@ -603,7 +665,7 @@ private fun PresetsAndFenSheet(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
-            text = "Tactical Presets & FEN Loader",
+            text = stringResource(R.string.presets_title),
             style = MaterialTheme.typography.titleLarge,
             color = InkPrimary
         )
@@ -623,8 +685,8 @@ private fun PresetsAndFenSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(preset.title, style = MaterialTheme.typography.titleSmall, color = InkPrimary)
-                        Text(preset.subtitle, style = MaterialTheme.typography.bodySmall, color = InkSecondary)
+                        Text(preset.title(isArabic), style = MaterialTheme.typography.titleSmall, color = InkPrimary)
+                        Text(preset.subtitle(isArabic), style = MaterialTheme.typography.bodySmall, color = InkSecondary)
                     }
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = TacticalBlueLight)
                 }
@@ -632,7 +694,7 @@ private fun PresetsAndFenSheet(
         }
 
         Spacer(Modifier.height(4.dp))
-        Text("Load Custom FEN", style = MaterialTheme.typography.titleSmall, color = InkPrimary)
+        Text(stringResource(R.string.load_custom_fen), style = MaterialTheme.typography.titleSmall, color = InkPrimary)
         OutlinedTextField(
             value = fenInput,
             onValueChange = {
@@ -642,7 +704,7 @@ private fun PresetsAndFenSheet(
             isError = fenError,
             singleLine = true,
             supportingText = if (fenError) {
-                { Text("Invalid FEN string — ensure both kings are present.", color = CheckmateRed) }
+                { Text(stringResource(R.string.invalid_fen_error), color = CheckmateRed) }
             } else null,
             textStyle = MaterialTheme.typography.labelSmall.copy(color = InkPrimary),
             colors = OutlinedTextFieldDefaults.colors(
@@ -663,7 +725,7 @@ private fun PresetsAndFenSheet(
                 .fillMaxWidth()
                 .testTag("load_fen_button")
         ) {
-            Text("Apply FEN Position")
+            Text(stringResource(R.string.apply_fen_button))
         }
         Spacer(Modifier.height(16.dp))
     }

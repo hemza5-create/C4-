@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,8 +33,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.chess.BoardTheme
@@ -81,15 +84,16 @@ fun InteractiveChessBoard(
         position.board.indexOf(kChar).takeIf { it >= 0 }
     } else null
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(14.dp))
-            .border(1.5.dp, SlateOutline, RoundedCornerShape(14.dp))
-            .testTag("chess_board")
-    ) {
-        val squareSize = maxWidth / 8f
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        BoxWithConstraints(
+            modifier = modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(14.dp))
+                .border(1.5.dp, SlateOutline, RoundedCornerShape(14.dp))
+                .testTag("chess_board")
+        ) {
+            val squareSize = maxWidth / 8f
 
         Column(modifier = Modifier.fillMaxSize()) {
             for (row in 0 until 8) {
@@ -250,6 +254,7 @@ fun InteractiveChessBoard(
                 drawPath(arrowHead, color = TacticalBlue.copy(alpha = 0.96f))
             }
         }
+        }
     }
 }
 
@@ -276,28 +281,30 @@ fun EvaluationBar(
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(22.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF1E2430))
-            .border(1.dp, SlateOutline, RoundedCornerShape(8.dp))
-    ) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(animatedFill)
-                .background(Color(0xFFE8EDF5))
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = if (animatedFill > 0.52f) SlateObsidian else InkPrimary,
-            modifier = Modifier
-                .align(if (animatedFill > 0.52f) Alignment.CenterStart else Alignment.CenterEnd)
-                .padding(horizontal = 8.dp)
-        )
+            modifier = modifier
+                .fillMaxWidth()
+                .height(22.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFF1E2430))
+                .border(1.dp, SlateOutline, RoundedCornerShape(8.dp))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(animatedFill)
+                    .background(Color(0xFFE8EDF5))
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (animatedFill > 0.52f) SlateObsidian else InkPrimary,
+                modifier = Modifier
+                    .align(if (animatedFill > 0.52f) Alignment.CenterStart else Alignment.CenterEnd)
+                    .padding(horizontal = 8.dp)
+            )
+        }
     }
 }

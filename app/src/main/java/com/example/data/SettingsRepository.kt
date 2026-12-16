@@ -15,22 +15,48 @@ import com.example.chess.SideChoice
 import com.example.chess.ThinkSpeed
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.util.Locale
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "chess_helper_prefs")
 
-enum class HelperFeatureKey(val id: String, val displayName: String) {
-    POWER("power", "Helper ON / OFF"),
-    ENGINE("engine", "Engine: Normal / Aggressive"),
-    MATE("mate", "Fast Checkmate 100%"),
-    DRAWS("draws", "Avoid draws"),
-    HUMAN("human", "Human-Like"),
-    HIDE_DEBUG("hidedebug", "Hide debug"),
-    ELO("elo", "Type your Elo"),
-    THINK("think", "Think time"),
-    SIDE("side", "My piece"),
-    BOTH("both", "Both sides"),
-    AUTO("auto", "Auto move (Practice)"),
-    HOWTO("howto", "How to use")
+enum class AppLanguage(val code: String) {
+    SYSTEM("system"),
+    ENGLISH("en"),
+    ARABIC("ar");
+
+    fun resolveIsArabic(systemLocale: Locale = Locale.getDefault()): Boolean = when (this) {
+        ARABIC -> true
+        ENGLISH -> false
+        SYSTEM -> systemLocale.language.equals("ar", ignoreCase = true)
+    }
+
+    fun nextToggle(systemLocale: Locale = Locale.getDefault()): AppLanguage =
+        if (resolveIsArabic(systemLocale)) ENGLISH else ARABIC
+
+    companion object {
+        fun fromCode(code: String?): AppLanguage = entries.firstOrNull { it.code == code } ?: SYSTEM
+    }
+}
+
+enum class HelperFeatureKey(
+    val id: String,
+    val displayNameEn: String,
+    val displayNameAr: String
+) {
+    POWER("power", "Helper ON / OFF", "تشغيل / إيقاف المساعد"),
+    ENGINE("engine", "Engine: Normal / Aggressive", "المحرك: كلاسيكي / هجومي"),
+    MATE("mate", "Fast Checkmate 100%", "كش مات سريع 100%"),
+    DRAWS("draws", "Avoid draws", "تجنب التعادل"),
+    HUMAN("human", "Human-Like", "أسلوب بشري"),
+    HIDE_DEBUG("hidedebug", "Hide debug", "إخفاء التفاصيل"),
+    ELO("elo", "Type your Elo", "تقييم Elo"),
+    THINK("think", "Think time", "وقت التفكير"),
+    SIDE("side", "My piece", "لوني"),
+    BOTH("both", "Both sides", "كلا الطرفين"),
+    AUTO("auto", "Auto move (Practice)", "تحريك تلقائي للتدريب"),
+    HOWTO("howto", "How to use", "طريقة الاستخدام");
+
+    fun displayName(isArabic: Boolean): String = if (isArabic) displayNameAr else displayNameEn
 }
 
 data class HelperSettings(
@@ -49,7 +75,8 @@ data class HelperSettings(
     val showQuickControls: Boolean = true,
     val boardTheme: BoardTheme = BoardTheme.SLATE,
     val hiddenFeatures: Set<String> = emptySet(),
-    val playVsComputer: Boolean = false
+    val playVsComputer: Boolean = false,
+    val language: AppLanguage = AppLanguage.SYSTEM
 ) {
     fun eloNumber(): Int {
         val parsed = eloText.filter { it.isDigit() }.toIntOrNull() ?: return 0
@@ -79,6 +106,7 @@ class SettingsRepository(private val context: Context) {
         val BOARD_THEME = stringPreferencesKey("board_theme")
         val HIDDEN_FEATURES = stringSetPreferencesKey("hidden_features")
         val PLAY_VS_CPU = booleanPreferencesKey("play_vs_cpu")
+        val LANGUAGE = stringPreferencesKey("app_language")
     }
 
     val settingsFlow: Flow<HelperSettings> = context.dataStore.data.map { p ->
@@ -98,7 +126,8 @@ class SettingsRepository(private val context: Context) {
             showQuickControls = p[Keys.SHOW_QUICK] ?: true,
             boardTheme = BoardTheme.fromId(p[Keys.BOARD_THEME] ?: "slate"),
             hiddenFeatures = p[Keys.HIDDEN_FEATURES] ?: emptySet(),
-            playVsComputer = p[Keys.PLAY_VS_CPU] ?: false
+            playVsComputer = p[Keys.PLAY_VS_CPU] ?: false,
+            language = AppLanguage.fromCode(p[Keys.LANGUAGE])
         )
     }
 
@@ -120,7 +149,8 @@ class SettingsRepository(private val context: Context) {
                 showQuickControls = prefs[Keys.SHOW_QUICK] ?: true,
                 boardTheme = BoardTheme.fromId(prefs[Keys.BOARD_THEME] ?: "slate"),
                 hiddenFeatures = prefs[Keys.HIDDEN_FEATURES] ?: emptySet(),
-                playVsComputer = prefs[Keys.PLAY_VS_CPU] ?: false
+                playVsComputer = prefs[Keys.PLAY_VS_CPU] ?: false,
+                language = AppLanguage.fromCode(prefs[Keys.LANGUAGE])
             )
             val next = transform(current)
             prefs[Keys.ENABLED] = next.enabled
@@ -139,6 +169,7 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.BOARD_THEME] = next.boardTheme.id
             prefs[Keys.HIDDEN_FEATURES] = next.hiddenFeatures
             prefs[Keys.PLAY_VS_CPU] = next.playVsComputer
+            prefs[Keys.LANGUAGE] = next.language.code
         }
     }
 }

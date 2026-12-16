@@ -1,0 +1,97 @@
+<resources>
+    <string name="app_name">مساعد الشطرنج</string>
+    <string name="nav_board">الرقعة</string>
+    <string name="nav_web">متصفح الشطرنج</string>
+    <string name="nav_controls">الإعدادات</string>
+
+    <!-- Header & Board Screen -->
+    <string name="board_title">رقعة التحليل</string>
+    <string name="mode_vs_cpu">ضد الكمبيوتر</string>
+    <string name="mode_free">تحليل حر</string>
+    <string name="cd_play_vs_cpu">اللعب ضد الكمبيوتر</string>
+    <string name="cd_switch_board_theme">تغيير ألوان الرقعة</string>
+    <string name="cd_switch_language">تبديل اللغة</string>
+    <string name="action_undo">تراجع</string>
+    <string name="action_flip">قلب</string>
+    <string name="action_reset">إعادة</string>
+    <string name="action_puzzles">ألغاز</string>
+    <string name="action_play">تنفيذ</string>
+    <string name="badge_fast_mate">كش مات سريع</string>
+    <string name="badge_aggressive">هجومي</string>
+    <string name="badge_human_like">لعب بشري</string>
+    <string name="badge_best_move">أفضل نقلة</string>
+    <string name="badge_standby">جاهز</string>
+    <string name="multipv_header">أفضل الخطوط المقترحة من المحرك</string>
+    <string name="promote_title">ترقية البيدق</string>
+    <string name="action_cancel">إلغاء</string>
+    <string name="presets_title">مواقف تكتيكية وتحميل FEN</string>
+    <string name="load_custom_fen">تحميل وضعية FEN مخصصة</string>
+    <string name="invalid_fen_error">نص FEN غير صالح — تأكد من وجود الملكين.</string>
+    <string name="apply_fen_button">تطبيق وضعية FEN</string>
+
+    <!-- Helper Panel -->
+    <string name="helper_title">♞ مساعد الشطرنج</string>
+    <string name="analyzing_candidates">جارٍ تحليل النقلات المرشحة…</string>
+    <string name="customize_buttons_prompt">اختر الأزرار التي تريد إظهارها:</string>
+    <string name="state_shown">ظاهر</string>
+    <string name="state_hidden">مخفي</string>
+    <string name="done_customizing">تم التخصيص</string>
+    <string name="helper_on">المساعد: مفعل</string>
+    <string name="helper_off">المساعد: متوقف</string>
+    <string name="engine_aggressive_label">المحرك: هجومي (اضغط للتبديل إلى الكلاسيكي)</string>
+    <string name="engine_normal_label">المحرك: كلاسيكي عادي (اضغط للتبديل إلى الهجومي)</string>
+    <string name="fast_mate_label">كش مات سريع 100%</string>
+    <string name="avoid_draws_label">تجنب التعادل</string>
+    <string name="human_like_label">أسلوب بشري</string>
+    <string name="debug_hidden">التفاصيل: مخفية</string>
+    <string name="debug_visible">التفاصيل: ظاهرة</string>
+    <string name="elo_placeholder">اكتب تقييم Elo (100–3000، فارغ = أقصى قوة)</string>
+    <string name="elo_max">أقصى قوة</string>
+    <string name="think_prefix">التفكير: %1$s</string>
+    <string name="my_piece_prefix">لوني: %1$s</string>
+    <string name="both_sides_on">كلا الطرفين: مفعل (كل دور)</string>
+    <string name="both_sides_off">كلا الطرفين: متوقف (دوري فقط)</string>
+    <string name="auto_move_on">تحريك تلقائي (للتدريب): مفعل</string>
+    <string name="auto_move_off">تحريك تلقائي (للتدريب): متوقف</string>
+    <string name="hide_guide">إخفاء الدليل</string>
+    <string name="show_guide">طريقة الاستخدام واللعب النظيف</string>
+    <string name="cd_gear">اضغط لإظهار أو إخفاء الأزرار، واضغط مطولاً لتخصيصها</string>
+    <string name="cd_expand">توسيع اللوحة</string>
+    <string name="cd_collapse">طي اللوحة</string>
+
+    <!-- Fair Play Dialog -->
+    <string name="fair_play_title">تفعيل التحريك التلقائي؟</string>
+    <string name="fair_play_notice">يقوم التحريك التلقائي بلعب النقلة المقترحة على رقعة التدريب عند دورك.\n\nتذكير باللعب النظيف: استخدم محركات الشطرنج للتحليل والألغاز والتدريب واللعب ضد الكمبيوتر فقط. استخدام المساعدة في المباريات ضد أشخاص حقيقيين يخالف قوانين مواقع الشطرنج.</string>
+    <string name="fair_play_confirm">تفعيل للتدريب</string>
+
+    <!-- Web Helper Screen -->
+    <string name="web_url_placeholder">أدخل رابط موقع الشطرنج…</string>
+    <string name="cd_back">رجوع</string>
+    <string name="cd_reload">إعادة تحميل</string>
+    <string name="site_lichess_puzzles">ألغاز Lichess</string>
+    <string name="site_lichess_analysis">تحليل Lichess</string>
+    <string name="site_chesscom_analysis">تحليل Chess.com</string>
+    <string name="site_lichess_cpu">Lichess ضد الكمبيوتر</string>
+    <string name="web_oom_title">انتهت ذاكرة صفحة المتصفح</string>
+    <string name="web_oom_body">تمت إعادة تشغيل عارض الويب بأمان. اضغط أدناه لإعادة تحميل صفحة الشطرنج أو اختر موقعاً من الأعلى.</string>
+    <string name="web_oom_reload">إعادة تحميل الصفحة</string>
+
+    <!-- Controls Screen -->
+    <string name="controls_title">المحرك ومعايرة القوة</string>
+    <string name="controls_subtitle">تحكم بالنمط الكلاسيكي أو الهجومي، وتوجيه الدقة البشرية بين 70–85%، ومعايرة تقييم Elo.</string>
+    <string name="stat_active_engine">المحرك النشط</string>
+    <string name="stat_calibrated_elo">تقييم ELO</string>
+    <string name="stat_noise_cap">التفاوت / الحد</string>
+    <string name="engine_short_aggressive">هجومي</string>
+    <string name="engine_short_classical">كلاسيكي</string>
+    <string name="elo_full">كامل</string>
+    <string name="cloud_eval_title">تقييم Lichess السحابي</string>
+    <string name="cloud_eval_subtitle">يستخدم التقييمات السحابية العميقة عند توفر الإنترنت، ويعود تلقائياً للمحرك المحلي عند عدم الاتصال.</string>
+    <string name="language_section_title">لغة التطبيق / App Language</string>
+    <string name="language_system">تلقائي</string>
+    <string name="language_english">English</string>
+    <string name="language_arabic">العربية</string>
+
+    <!-- Guide -->
+    <string name="how_to_use_guide" formatted="false">• وضع الرقعة: اضغط على القطع للعب أو تحليل أي وضعية. يمكنك تفعيل اللعب ضد الكمبيوتر أو تحليل كلا الطرفين، أو تحميل ألغاز تكتيكية أو نص FEN.\n\n• متصفح الشطرنج: افتح أي موقع شطرنج (مثل lichess.org أو chess.com للتحليل)، وسيقرأ المساعد الرقعة ويرسم المربعات الزرقاء والسهم مباشرة.\n\n• أوضاع المحرك: اختر الكلاسيكي (متوازن) أو الهجومي (يبحث عن الهجوم والكشات الآمنة التي يؤكد المحرك الكلاسيكي سلامتها).\n\n• الأسلوب البشري: يختار نقلات طبيعية تناسب تقييم Elo الخاص بك ويحافظ على دقة المباراة بين 70% و85%.\n\n• تقييم Elo: يعاير نسبة الأخطاء من 100 إلى 3000 (اتركه فارغاً لأقصى قوة).\n\n• كش مات سريع 100%: يمنح الأولوية لأسرع كش مات إجباري.\n\n• تجنب التعادل: يتجنب تكرار الموضع عندما تكون في موقف فائز.\n\n• زر الترس ⚙: اضغط لإظهار أو إخفاء الأزرار، واضغط مطولاً لاختيار الأزرار الظاهرة.</string>
+</resources>

@@ -93,4 +93,20 @@ class ChessCoreTest {
         assertEquals("d1d8", res!!.move)
         assertEquals(MoveKind.MATE, res.kind)
     }
+
+    @Test
+    fun bilingualDescriptionsAndLanguageResolutionWork() {
+        val board = ChessCore.START_BOARD.copyOf()
+        val mv = ChessCore.parseUci("e2e4")!!
+        assertEquals("Move the Pawn e2 to e4", ChessCore.describeMove(board, mv, arabic = false))
+        assertEquals("حرّك البيدق e2 إلى e4", ChessCore.describeMove(board, mv, arabic = true))
+        assertEquals("Checkmate in 2 moves", ChessCore.evalText(cp = null, mate = 2, arabic = false))
+        assertEquals("كش مات في 2 نقلات", ChessCore.evalText(cp = null, mate = 2, arabic = true))
+        assertEquals("الأبيض", ChessCore.sideName('w', arabic = true))
+        assertEquals("White", ChessCore.sideName('w', arabic = false))
+        val arLocale = java.util.Locale.forLanguageTag("ar")
+        assertTrue(com.example.data.AppLanguage.ARABIC.resolveIsArabic(java.util.Locale.ENGLISH))
+        assertTrue(!com.example.data.AppLanguage.ENGLISH.resolveIsArabic(arLocale))
+        assertTrue(com.example.data.AppLanguage.SYSTEM.resolveIsArabic(arLocale))
+    }
 }
