@@ -1,0 +1,255 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ui.ChessHelperViewModel
+import com.example.ui.components.AutoMoveFairPlayDialog
+import com.example.ui.screens.BoardScreen
+import com.example.ui.screens.ControlsScreen
+import com.example.ui.screens.WebHelperScreen
+import com.example.ui.theme.ChessHelperTheme
+import com.example.ui.theme.InkPrimary
+import com.example.ui.theme.InkSecondary
+import com.example.ui.theme.SlateObsidian
+import com.example.ui.theme.SlateVoid
+import com.example.ui.theme.TacticalBlueDim
+import com.example.ui.theme.TacticalBlueLight
+
+private enum class AppDestination(
+    val route: String,
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector
+) {
+    BOARD("board", R.string.nav_board, Icons.Filled.GridOn, Icons.Outlined.GridOn),
+    WEB("web_helper", R.string.nav_web, Icons.Filled.Language, Icons.Outlined.Language),
+    CONTROLS("controls", R.string.nav_controls, Icons.Filled.Tune, Icons.Outlined.Tune)
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
+        setContent {
+            ChessHelperTheme {
+                ChessHelperApp()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChessHelperApp(
+    viewModel: ChessHelperViewModel = viewModel()
+) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val boardState by viewModel.boardState.collectAsStateWithLifecycle()
+    val webState by viewModel.webState.collectAsStateWithLifecycle()
+    val showAutoDialog by viewModel.showAutoMoveDialog.collectAsStateWithLifecycle()
+
+    var currentTab by rememberSaveable { mutableStateOf(AppDestination.BOARD) }
+
+    // Return to Board screen when pressing system Back on secondary tabs
+    BackHandler(enabled = currentTab != AppDestination.BOARD) {
+        currentTab = AppDestination.BOARD
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 680.dp
+
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = SlateVoid,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar(
+                        containerColor = SlateObsidian,
+                        contentColor = InkPrimary
+                    ) {
+                        AppDestination.entries.forEach { dest ->
+                            val selected = currentTab == dest
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { currentTab = dest },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = stringResource(dest.labelRes)
+                                    )
+                                },
+                                label = { Text(stringResource(dest.labelRes)) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = TacticalBlueLight,
+                                    selectedTextColor = TacticalBlueLight,
+                                    indicatorColor = TacticalBlueDim,
+                                    unselectedIconColor = InkSecondary,
+                                    unselectedTextColor = InkSecondary
+                                ),
+                                modifier = Modifier.testTag("nav_${dest.route}")
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useRail) {
+                    NavigationRail(
+                        containerColor = SlateObsidian,
+                        contentColor = InkPrimary
+                    ) {
+                        AppDestination.entries.forEach { dest ->
+                            val selected = currentTab == dest
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { currentTab = dest },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = stringResource(dest.labelRes)
+                                    )
+                                },
+                                label = { Text(stringResource(dest.labelRes)) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = TacticalBlueLight,
+                                    selectedTextColor = TacticalBlueLight,
+                                    indicatorColor = TacticalBlueDim,
+                                    unselectedIconColor = InkSecondary,
+                                    unselectedTextColor = InkSecondary
+                                ),
+                                modifier = Modifier.testTag("nav_${dest.route}")
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    when (currentTab) {
+                        AppDestination.BOARD -> BoardScreen(
+                            boardState = boardState,
+                            settings = settings,
+                            onSquareTap = viewModel::onSquareTap,
+                            onPromotionSelect = viewModel::onPromotionSelected,
+                            onPromotionCancel = viewModel::cancelPromotion,
+                            onPlaySuggested = viewModel::playSuggestedMove,
+                            onUndo = viewModel::undoMove,
+                            onFlip = viewModel::flipBoard,
+                            onReset = viewModel::resetBoard,
+                            onLoadPreset = viewModel::loadPreset,
+                            onLoadFen = viewModel::loadFen,
+                            onCycleBoardTheme = viewModel::cycleBoardTheme,
+                            onTogglePlayVsCpu = viewModel::togglePlayVsComputer,
+                            onToggleEnabled = viewModel::toggleEnabled,
+                            onToggleAggressive = viewModel::toggleAggressive,
+                            onToggleFastMate = viewModel::toggleFastMate,
+                            onToggleAvoidDraws = viewModel::toggleAvoidDraws,
+                            onToggleHumanLike = viewModel::toggleHumanLike,
+                            onToggleHideDebug = viewModel::toggleHideDebug,
+                            onEloChange = viewModel::setEloText,
+                            onCycleThink = viewModel::cycleThinkSpeed,
+                            onCycleSide = viewModel::cycleSide,
+                            onToggleBothSides = viewModel::toggleBothSides,
+                            onRequestAutoMove = viewModel::requestAutoMoveToggle,
+                            onToggleQuickControls = viewModel::toggleQuickControls,
+                            onToggleFeatureVisibility = viewModel::toggleFeatureVisibility
+                        )
+
+                        AppDestination.WEB -> WebHelperScreen(
+                            webState = webState,
+                            settings = settings,
+                            onUrlChanged = viewModel::updateWebUrl,
+                            onBoardPayload = viewModel::onWebBoardPayload,
+                            onBoardLost = viewModel::onWebBoardLost,
+                            onToggleEnabled = viewModel::toggleEnabled,
+                            onToggleAggressive = viewModel::toggleAggressive,
+                            onToggleFastMate = viewModel::toggleFastMate,
+                            onToggleAvoidDraws = viewModel::toggleAvoidDraws,
+                            onToggleHumanLike = viewModel::toggleHumanLike,
+                            onToggleHideDebug = viewModel::toggleHideDebug,
+                            onEloChange = viewModel::setEloText,
+                            onCycleThink = viewModel::cycleThinkSpeed,
+                            onCycleSide = viewModel::cycleSide,
+                            onToggleBothSides = viewModel::toggleBothSides,
+                            onRequestAutoMove = viewModel::requestAutoMoveToggle,
+                            onToggleQuickControls = viewModel::toggleQuickControls,
+                            onToggleFeatureVisibility = viewModel::toggleFeatureVisibility
+                        )
+
+                        AppDestination.CONTROLS -> ControlsScreen(
+                            settings = settings,
+                            boardState = boardState,
+                            onToggleEnabled = viewModel::toggleEnabled,
+                            onToggleAggressive = viewModel::toggleAggressive,
+                            onToggleFastMate = viewModel::toggleFastMate,
+                            onToggleAvoidDraws = viewModel::toggleAvoidDraws,
+                            onToggleHumanLike = viewModel::toggleHumanLike,
+                            onToggleHideDebug = viewModel::toggleHideDebug,
+                            onEloChange = viewModel::setEloText,
+                            onCycleThink = viewModel::cycleThinkSpeed,
+                            onCycleSide = viewModel::cycleSide,
+                            onToggleBothSides = viewModel::toggleBothSides,
+                            onRequestAutoMove = viewModel::requestAutoMoveToggle,
+                            onToggleCloudEval = viewModel::toggleCloudEval,
+                            onToggleQuickControls = viewModel::toggleQuickControls,
+                            onToggleFeatureVisibility = viewModel::toggleFeatureVisibility
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAutoDialog) {
+        AutoMoveFairPlayDialog(
+            onConfirm = viewModel::confirmAutoMoveEnable,
+            onDismiss = viewModel::dismissAutoMoveDialog
+        )
+    }
+}

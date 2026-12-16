@@ -1,0 +1,2274 @@
+// ==UserScript==
+// @name         Chess Helper - best move on any chess website (no AI)
+// @namespace    https://github.com/hhhhhahajnzannzj/chess-helper
+// @version      2.1.0
+// @description  Reads the board of the page (any chess website), finds the move with Stockfish 19 or Patricia 5.1 (Aggressive) in your browser and draws the boxes and the arrow on the board. Human-Like mode, elo, fast checkmate, optional Auto move. The helper window opens by itself.
+// @author       Chess Helper
+// @license      GPL-3.0-or-later
+// @match        *://*/*
+// @run-at       document-idle
+// @grant        GM_xmlhttpRequest
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        unsafeWindow
+// @connect      cdn.jsdelivr.net
+// @connect      unpkg.com
+// @connect      raw.githubusercontent.com
+// @connect      github.com
+// @connect      lichess.org
+// @downloadURL  https://raw.githubusercontent.com/hhhhhahajnzannzj/chess-helper/main/userscript/chess-helper.user.js
+// @updateURL    https://raw.githubusercontent.com/hhhhhahajnzannzj/chess-helper/main/userscript/chess-helper.user.js
+// ==/UserScript==
+
+/*
+ * Chess Helper for websites.
+ *
+ *  - It reads the pieces from the page itself (the web page's own board), so nothing is screenshotted and no AI is used. It works
+ *    on chess.com and lichess.org and on other chess websites whose board is made of HTML/SVG pieces (not a canvas picture).
+ *  - Stockfish 19 (lite, WebAssembly, one thread, the build Chess.com sponsors) and Patricia 5.1 (built for the browser from
+ *    this project's repository) run IN YOUR BROWSER. They are downloaded once and kept in the browser.
+ *  - On YOUR turn the blue boxes and the arrow show the move. After you play it, the helper waits for your opponent.
+ *  - It never moves a piece for you and sends nothing about you anywhere. On a page without a chess board it does nothing.
+ *
+ * Fair play: use it for analysis, puzzles, practice and games against the computer. The big chess sites forbid engine help in
+ * games against other people.  Stockfish.js is GPL-3.0 (c) the Stockfish developers and Chess.com, LLC; Patricia is MIT (c) Adam Kulju.
+ */
+(function () {
+    'use strict';
+
+    // ====================================================================== pure logic (also tested with Node)
+    // Board = array of 64 characters, index 0 = a8 ... 63 = h1 (row 0 = rank 8). Upper case = White, lower case = Black, '.' = empty.
+    const FILES = 'abcdefgh';
+    const START_BOARD = 'rnbqkbnrpppppppp................................PPPPPPPPRNBQKBNR'.split('');
+    const PIECE_NAMES = {p: 'Pawn', n: 'Knight', b: 'Bishop', r: 'Rook', q: 'Queen', k: 'King'};
+
+    const idx = (file, rank) => (7 - rank) * 8 + file;                 // file 0..7 (a..h), rank 0..7 (1..8)
+    const fileOf = (i) => i % 8;
+    const rankOf = (i) => 7 - Math.floor(i / 8);
+    const sqName = (i) => FILES[fileOf(i)] + (rankOf(i) + 1);
+    const sqFromName = (s) => idx(FILES.indexOf(s[0]), Number(s[1]) - 1);
+    const colorOf = (ch) => (ch === '.' ? null : (ch === ch.toUpperCase() ? 'w' : 'b'));
+    const other = (c) => (c === 'w' ? 'b' : 'w');
+    const sameBoard = (a, b) => !!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]);
+
+    /** Is the king of this colour attacked? (used to find out whose turn it is, and to refuse impossible boards) */
+    function kingAttacked(board, color) {
+        const king = color === 'w' ? 'K' : 'k';
+        const k = board.indexOf(king);
+        if (k < 0) return false;
+        const kf = fileOf(k), kr = rankOf(k);
+        const enemy = (ch, set) => ch !== '.' && colorOf(ch) !== color && set.indexOf(ch.toLowerCase()) >= 0;
+        // pawns: a White king is attacked by Black pawns above it (rank + 1), a Black king by White pawns below it
+        const pr = color === 'w' ? kr + 1 : kr - 1;
+        for (const df of [-1, 1]) {
+            const f = kf + df;
+            if (f >= 0 && f < 8 && pr >= 0 && pr < 8 && enemy(board[idx(f, pr)], 'p')) return true;
+        }
+        for (const [df, dr] of [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]]) {
+            const f = kf + df, r = kr + dr;
+            if (f >= 0 && f < 8 && r >= 0 && r < 8 && enemy(board[idx(f, r)], 'n')) return true;
+        }
+        for (let df = -1; df <= 1; df++) {
+            for (let dr = -1; dr <= 1; dr++) {
+                if (!df && !dr) continue;
+                const f = kf + df, r = kr + dr;
+                if (f >= 0 && f < 8 && r >= 0 && r < 8 && enemy(board[idx(f, r)], 'k')) return true;
+            }
+        }
+        const rays = [[1, 0, 'rq'], [-1, 0, 'rq'], [0, 1, 'rq'], [0, -1, 'rq'], [1, 1, 'bq'], [1, -1, 'bq'], [-1, 1, 'bq'], [-1, -1, 'bq']];
+        for (const [df, dr, set] of rays) {
+            let f = kf + df, r = kr + dr;
+            while (f >= 0 && f < 8 && r >= 0 && r < 8) {
+                const ch = board[idx(f, r)];
+                if (ch !== '.') {
+                    if (enemy(ch, set)) return true;
+                    break;
+                }
+                f += df;
+                r += dr;
+            }
+        }
+        return false;
+    }
+
+    /** The colour of the pieces that ARRIVED on a square between two boards (= the side that just moved), or null when unclear. */
+    function moverOf(prev, cur) {
+        let w = false, b = false;
+        for (let i = 0; i < 64; i++) {
+            if (cur[i] !== '.' && cur[i] !== prev[i]) {
+                if (colorOf(cur[i]) === 'w') w = true;
+                else b = true;
+            }
+        }
+        return w === b ? null : (w ? 'w' : 'b');
+    }
+
+    /** The colour that just moved according to the highlighted last-move squares (exactly one of them holds a piece), or null. */
+    function moverFromLast(board, last) {
+        if (!last || last.length !== 2) return null;
+        const occupied = last.filter((i) => board[i] !== '.');
+        return occupied.length === 1 ? colorOf(board[occupied[0]]) : null;
+    }
+
+    function boardIsSane(board) {
+        let wk = 0, bk = 0, n = 0;
+        for (const ch of board) {
+            if (ch === 'K') wk++;
+            else if (ch === 'k') bk++;
+            if (ch !== '.') n++;
+        }
+        if (wk !== 1 || bk !== 1 || n > 32) return false;
+        for (let f = 0; f < 8; f++) {
+            for (const r of [0, 7]) {
+                const ch = board[idx(f, r)];
+                if (ch === 'P' || ch === 'p') return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Follows the game from board to board: whose turn it is, which castlings are still possible, the en passant square.
+     * (a page shows pieces only, so this is worked out from what was seen.)
+     */
+    class PositionTracker {
+        constructor() {
+            this.reset();
+        }
+
+        reset() {
+            this.prev = null;
+            this.turn = null;
+            this.turnGuessed = false;
+            this.lost = {K: false, Q: false, k: false, q: false};
+            this.ep = '-';
+        }
+
+        /**
+         * @param board  the 64 characters
+         * @param last   indexes of the squares the page highlights as the last move (may be empty)
+         * @param bottom the colour at the bottom of the screen ('w' or 'b')
+         * @returns {fen, turn, turnGuessed} or null when the board is impossible
+         */
+        observe(board, last, bottom) {
+            if (!boardIsSane(board)) return null;
+            const atStart = sameBoard(board, START_BOARD);
+            if (atStart) {
+                this.reset();
+                this.turn = 'w';
+            } else if (this.prev && !sameBoard(this.prev, board)) {
+                let changed = 0, before = 0, after = 0;
+                for (let i = 0; i < 64; i++) {
+                    if (this.prev[i] !== board[i]) changed++;
+                    if (this.prev[i] !== '.') before++;
+                    if (board[i] !== '.') after++;
+                }
+                if (changed > 4 || after > before) {            // a jump in the move list, a take-back or another game: forget the old castling memory
+                    this.lost = {K: false, Q: false, k: false, q: false};
+                    this.ep = '-';
+                }
+                const mover = moverOf(this.prev, board);
+                this.turn = mover ? other(mover) : null;
+                this.turnGuessed = false;
+            }
+            // the page's own "last move" squares are the best clue: the piece that stands on one of them has just moved
+            const hint = moverFromLast(board, last);
+            if (hint) {
+                this.turn = other(hint);
+                this.turnGuessed = false;
+            }
+            if (!this.turn) {
+                this.turn = bottom || 'w';                      // no clue at all: assume it is the turn of the side at the bottom
+                this.turnGuessed = true;
+            }
+            if (kingAttacked(board, other(this.turn))) {        // the side that is NOT to move cannot be in check: the turn was wrong
+                if (kingAttacked(board, this.turn)) return null;
+                this.turn = other(this.turn);
+                this.turnGuessed = true;
+            }
+            // castling rights: gone for good as soon as a king or a rook was seen away from its home square
+            const need = {K: [60, 'K', 63, 'R'], Q: [60, 'K', 56, 'R'], k: [4, 'k', 7, 'r'], q: [4, 'k', 0, 'r']};
+            let rights = '';
+            for (const key of ['K', 'Q', 'k', 'q']) {
+                const [ki, kc, ri, rc] = need[key];
+                if (board[ki] !== kc || board[ri] !== rc) this.lost[key] = true;
+                if (!this.lost[key]) rights += key;
+            }
+            // en passant: the last move was a pawn that went two squares
+            this.ep = '-';
+            if (last && last.length === 2) {
+                for (const [a, b] of [[last[0], last[1]], [last[1], last[0]]]) {
+                    const pc = board[b];
+                    if ((pc === 'P' || pc === 'p') && fileOf(a) === fileOf(b) && Math.abs(rankOf(a) - rankOf(b)) === 2 && board[a] === '.') {
+                        const mid = idx(fileOf(a), (rankOf(a) + rankOf(b)) / 2);
+                        if ((pc === 'P') === (this.turn === 'b')) this.ep = sqName(mid);
+                    }
+                }
+            }
+            this.prev = board.slice();
+            return {fen: boardToFen(board, this.turn, rights, this.ep), turn: this.turn, turnGuessed: this.turnGuessed};
+        }
+    }
+
+    function boardToFen(board, turn, rights, ep) {
+        const rows = [];
+        for (let r = 0; r < 8; r++) {
+            let s = '', empty = 0;
+            for (let f = 0; f < 8; f++) {
+                const ch = board[r * 8 + f];
+                if (ch === '.') {
+                    empty++;
+                } else {
+                    if (empty) s += empty;
+                    empty = 0;
+                    s += ch;
+                }
+            }
+            if (empty) s += empty;
+            rows.push(s);
+        }
+        return rows.join('/') + ' ' + turn + ' ' + (rights || '-') + ' ' + (ep || '-') + ' 0 1';
+    }
+
+    /** "e2e4" / "e7e8q" -> {from, to, promo} */
+    function parseUci(m) {
+        if (!m || m.length < 4 || m === '(none)' || m === '0000') return null;
+        return {from: sqFromName(m.slice(0, 2)), to: sqFromName(m.slice(2, 4)), promo: m[4] || ''};
+    }
+
+    function describeMove(board, mv) {
+        const pc = board[mv.from];
+        const name = PIECE_NAMES[(pc || 'p').toLowerCase()] || 'Piece';
+        const take = board[mv.to] !== '.' ? ' takes' : ' to';
+        return 'Move the ' + name + ' ' + sqName(mv.from) + take + ' ' + sqName(mv.to) + (mv.promo ? ' (becomes ' + (PIECE_NAMES[mv.promo] || mv.promo) + ')' : '');
+    }
+
+    function evalText(cp, mate, turn) {
+        if (mate !== null && mate !== undefined) {
+            const m = Math.abs(mate);
+            return (mate > 0 ? 'Checkmate in ' : 'You get mated in ') + m + (m === 1 ? ' move' : ' moves');
+        }
+        if (cp === null || cp === undefined) return '';
+        const v = cp / 100;
+        return 'Eval ' + (v >= 0 ? '+' : '') + v.toFixed(2) + ' for the side to move';
+    }
+
+    /** Parses one UCI "info" line: {cp, mate, pv[]} or null */
+    function parseInfo(line) {
+        if (line.indexOf('info ') !== 0 || line.indexOf(' score ') < 0) return null;
+        const t = line.split(/\s+/);
+        const out = {cp: null, mate: null, pv: [], multipv: 1};
+        for (let i = 0; i < t.length; i++) {
+            if (t[i] === 'multipv') out.multipv = Number(t[i + 1]);
+            else if (t[i] === 'cp') out.cp = Number(t[i + 1]);
+            else if (t[i] === 'mate') out.mate = Number(t[i + 1]);
+            else if (t[i] === 'pv') {
+                out.pv = t.slice(i + 1);
+                break;
+            }
+        }
+        return out;
+    }
+
+    /** A move on a board: returns the new board (castling and en passant are handled). Used to rate moves, never to play them. */
+    function applyUci(board, uci) {
+        const mv = parseUci(uci);
+        if (!mv) return board.slice();
+        const b = board.slice();
+        const pc = b[mv.from];
+        const isPawn = pc === 'P' || pc === 'p', isKing = pc === 'K' || pc === 'k';
+        if (isPawn && fileOf(mv.from) !== fileOf(mv.to) && b[mv.to] === '.') b[idx(fileOf(mv.to), rankOf(mv.from))] = '.';      // en passant
+        if (isKing && Math.abs(fileOf(mv.to) - fileOf(mv.from)) === 2) {                                                         // castling: the rook jumps too
+            const rank = rankOf(mv.from), kingSide = fileOf(mv.to) > fileOf(mv.from);
+            b[idx(kingSide ? 5 : 3, rank)] = b[idx(kingSide ? 7 : 0, rank)];
+            b[idx(kingSide ? 7 : 0, rank)] = '.';
+        }
+        b[mv.to] = mv.promo ? (colorOf(pc) === 'w' ? mv.promo.toUpperCase() : mv.promo.toLowerCase()) : pc;
+        b[mv.from] = '.';
+        return b;
+    }
+
+    /** How "natural" a move looks to a person: captures, castling, promotions and checks are a little more likely (see HumanLike). */
+    function naturalness(board, uci) {
+        let p = 1.0;
+        try {
+            const mv = parseUci(uci);
+            if (!mv) return p;
+            const pc = board[mv.from];
+            const isPawn = pc === 'P' || pc === 'p';
+            if (board[mv.to] !== '.' || (isPawn && fileOf(mv.from) !== fileOf(mv.to))) p *= 1.35;
+            if ((pc === 'K' || pc === 'k') && Math.abs(fileOf(mv.to) - fileOf(mv.from)) === 2) p *= 1.2;
+            if (mv.promo) p *= 1.3;
+            if (kingAttacked(applyUci(board, uci), other(colorOf(pc)))) p *= 1.25;
+        } catch (e) { /* a damaged move: no preference */ }
+        return p;
+    }
+
+
+    // ====================================================================== Human-Like and "Type your elo" (a port of the app's HumanLike / Strength)
+    const Rng = {
+        gauss(rnd) {
+            let u = 0, v = 0;
+            while (u === 0) u = rnd();
+            while (v === 0) v = rnd();
+            return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+        }
+    };
+    const MATE_SCORE = 30000;
+    const ACC = {TARGET: 77.5, LOW: 70, HIGH: 85, DEFAULT_ELO: 1500, ELO_MIN: 100, ELO_MAX: 3000, ELO_FULL: 2700};
+
+    /** The score of an engine line in centipawns from the mover's view; a mate counts as +-(30000 - moves). */
+    function lineScore(l) {
+        if (l.mate !== null && l.mate !== undefined) return l.mate > 0 ? MATE_SCORE - l.mate : -MATE_SCORE + Math.abs(l.mate);
+        return l.cp === null || l.cp === undefined ? 0 : l.cp;
+    }
+
+    /** Lichess win chance (0..100) of a score in centipawns. */
+    function winPct(cp) {
+        const c = Math.max(-1500, Math.min(1500, cp));
+        return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * c)) - 1);
+    }
+
+    /** Lichess accuracy (0..100) of a move that lost this many points of win chance. */
+    function moveAccuracy(winLoss) {
+        const a = 103.1668 * Math.exp(-0.04354 * Math.max(0, winLoss)) - 3.1669;
+        return Math.max(0, Math.min(100, a));
+    }
+
+    function clampElo(e) {
+        return Math.max(ACC.ELO_MIN, Math.min(ACC.ELO_MAX, e));
+    }
+
+    /** The noise (centipawns) the typed elo adds to every move's score. */
+    function sigmaOf(elo) {
+        if (elo >= ACC.ELO_FULL) return 0;
+        return 12 + 380 * Math.exp(-(elo - 400) / 520.0);
+    }
+
+    function randomChance(elo) {
+        if (elo >= 1000) return 0;
+        return Math.max(0, (1000 - elo) / 600.0 * 0.30);
+    }
+
+    function lossCap(elo) {
+        if (elo <= 600) return 75;
+        if (elo >= 2600) return 24;
+        const t = [[600, 75], [1000, 62], [1400, 48], [1800, 38], [2200, 30], [2600, 24]];
+        for (let i = 1; i < t.length; i++) {
+            if (elo <= t[i][0]) {
+                const f = (elo - t[i - 1][0]) / (t[i][0] - t[i - 1][0]);
+                return t[i - 1][1] + f * (t[i][1] - t[i - 1][1]);
+            }
+        }
+        return 24;
+    }
+
+    function blurOf(elo) {
+        return Math.max(0.5, sigmaOf(Math.min(elo, ACC.ELO_FULL)) / 22.0);
+    }
+
+    /** Remembers the accuracy of the moves chosen so far in this game. */
+    class Meter {
+        constructor() {
+            this.reset();
+        }
+
+        reset() {
+            this.sum = 0;
+            this.n = 0;
+        }
+
+        add(a) {
+            this.sum += a;
+            this.n++;
+        }
+
+        mean() {
+            return this.n === 0 ? ACC.TARGET : this.sum / this.n;
+        }
+    }
+
+    /**
+     * "Type your elo" alone (Human-Like OFF): a noisy pick, the lower the elo the bigger the noise.
+     * @param cands [{move, cp, mate}] best first
+     * @returns index into cands
+     */
+    function strengthPick(cands, elo, rnd) {
+        const n = cands.length;
+        if (n <= 1 || elo >= ACC.ELO_FULL) return 0;
+        const sc = cands.map(lineScore);
+        if (sc[0] >= MATE_SCORE - 1) return 0;                          // a mate in one is always played
+        const rc = randomChance(elo);
+        if (rc > 0 && rnd() < rc) {
+            const i = Math.floor(rnd() * n);
+            if (sc[i] > -MATE_SCORE + 200) return i;
+        }
+        const sg = sigmaOf(elo), cap = elo < 1600 ? 1500 : 3000;
+        let best = 0, bestV = -1e18;
+        for (let i = 0; i < n; i++) {
+            const s = Math.max(-cap, Math.min(cap, sc[i]));
+            const v = s + Rng.gauss(rnd) * sg;
+            if (v > bestV) {
+                bestV = v;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    function expectedAcc(ok, seen, prior, acc, t) {
+        let s = 0, a = 0;
+        for (let i = 0; i < ok.length; i++) {
+            if (!ok[i]) continue;
+            const w = prior[i] * Math.exp(-seen[i] / t);
+            s += w;
+            a += w * acc[i];
+        }
+        return s <= 0 ? 100 : a / s;
+    }
+
+    /**
+     * Human-Like: picks a move that a person of this elo could play, and keeps the accuracy of the whole game between 70 and 85 %.
+     * @param board  the 64-character board (to know captures and checks)
+     * @param cands  [{move, cp, mate}] best first (the engine's MultiPV lines)
+     * @param elo    the typed elo (0 = none typed: the default profile is used)
+     * @param meter  accuracy of this game so far (read only here)
+     * @param boost  optional function(move) -> factor that makes a move more likely (Aggressive uses it)
+     * @returns {index, accuracy}
+     */
+    function humanPick(board, cands, elo, meter, rnd, boost) {
+        const n = cands.length;
+        if (n <= 1) return {index: 0, accuracy: 100};
+        const e = elo <= 0 ? ACC.DEFAULT_ELO : clampElo(elo);
+        const sc = cands.map(lineScore);
+        if (sc[0] >= MATE_SCORE - 1) return {index: 0, accuracy: 100};
+        const best = winPct(sc[0]);
+        const loss = [], acc = [], seen = [], prior = [], ok = [];
+        let cap = lossCap(e);
+        const bl = blurOf(e);
+        const over = meter.n >= 3 ? meter.mean() - ACC.TARGET : 0;
+        if (over > 6) cap = Math.min(85, cap * (1 + over / 20));          // far above the band (a won game): even a strong player has to let some of it go
+        let okCount = 0;
+        for (let i = 0; i < n; i++) {
+            loss[i] = Math.max(0, best - winPct(sc[i]));
+            acc[i] = moveAccuracy(loss[i]);
+            ok[i] = i === 0 || (loss[i] <= cap && sc[i] > -MATE_SCORE + 200);
+            if (ok[i]) okCount++;
+            seen[i] = Math.max(0, loss[i] + (i === 0 ? 0 : Rng.gauss(rnd) * bl));
+            prior[i] = naturalness(board, cands[i].move) * (boost ? boost(cands[i].move) : 1);
+        }
+        if (okCount < 2) return {index: 0, accuracy: acc[0]};
+        const gain = Math.min(8.0, 0.15 * meter.n);
+        let steer = ACC.TARGET + gain * (ACC.TARGET - meter.mean());          // behind the target: play more accurately
+        steer = Math.max(52, Math.min(99.5, steer));
+        let lo = Math.log(0.25), hi = Math.log(600), t;
+        const hiE = expectedAcc(ok, seen, prior, acc, Math.exp(lo));
+        const loE = expectedAcc(ok, seen, prior, acc, Math.exp(hi));
+        if (steer >= hiE) t = Math.exp(lo);
+        else if (steer <= loE) t = Math.exp(hi);
+        else {
+            for (let k = 0; k < 40; k++) {
+                const mid = (lo + hi) / 2;
+                if (expectedAcc(ok, seen, prior, acc, Math.exp(mid)) > steer) lo = mid;
+                else hi = mid;
+            }
+            t = Math.exp((lo + hi) / 2);
+        }
+        let total = 0;
+        const w = [];
+        for (let i = 0; i < n; i++) {
+            w[i] = ok[i] ? prior[i] * Math.exp(-seen[i] / t) : 0;
+            total += w[i];
+        }
+        let pick = 0;
+        if (total > 0) {
+            let x = rnd() * total;
+            for (let i = 0; i < n; i++) {
+                x -= w[i];
+                if (x <= 0 && w[i] > 0) {
+                    pick = i;
+                    break;
+                }
+            }
+        }
+        return {index: pick, accuracy: acc[pick]};
+    }
+
+
+    // ====================================================================== reading the board from the page
+    function visible(rect) {
+        return rect.width >= 120 && rect.height >= 120 && rect.bottom > 0 && rect.right > 0;
+    }
+
+    function readChessCom() {
+        const el = document.querySelector('wc-chess-board, chess-board');
+        if (!el) return null;
+        const rect = el.getBoundingClientRect();
+        if (!visible(rect)) return null;
+        const board = new Array(64).fill('.');
+        let count = 0;
+        for (const p of el.querySelectorAll('.piece')) {
+            let code = null, sq = null;
+            for (const c of p.classList) {
+                if (/^[wb][pnbrqk]$/.test(c)) code = c;
+                else {
+                    const m = /^square-([1-8])([1-8])$/.exec(c);
+                    if (m) sq = [Number(m[1]) - 1, Number(m[2]) - 1];
+                }
+            }
+            if (!code || !sq) continue;
+            board[idx(sq[0], sq[1])] = code[0] === 'w' ? code[1].toUpperCase() : code[1];
+            count++;
+        }
+        if (count < 2) return null;
+        const last = [];
+        for (const h of el.querySelectorAll('.highlight')) {
+            for (const c of h.classList) {
+                const m = /^square-([1-8])([1-8])$/.exec(c);
+                if (m) last.push(idx(Number(m[1]) - 1, Number(m[2]) - 1));
+            }
+        }
+        const flipped = el.classList.contains('flipped');
+        return {board, last: last.length === 2 ? last : [], bottom: flipped ? 'b' : 'w', flipped, el, rect, kind: 'chess.com'};
+    }
+
+    function readLichess() {
+        let cb = document.querySelector('.main-board cg-board');
+        if (!cb) {
+            let best = null, bw = 0;
+            for (const c of document.querySelectorAll('cg-board')) {
+                const w = c.getBoundingClientRect().width;
+                if (w > bw) {
+                    bw = w;
+                    best = c;
+                }
+            }
+            cb = best;
+        }
+        if (!cb) return null;
+        const rect = cb.getBoundingClientRect();
+        if (!visible(rect)) return null;
+        const wrap = cb.closest('.cg-wrap');
+        const flipped = !!(wrap && wrap.classList.contains('orientation-black'));
+        const cw = rect.width / 8, chh = rect.height / 8;
+        const toIdx = (el) => {
+            const r = el.getBoundingClientRect();
+            const c = Math.floor((r.left + r.width / 2 - rect.left) / cw);
+            const rw = Math.floor((r.top + r.height / 2 - rect.top) / chh);
+            if (c < 0 || c > 7 || rw < 0 || rw > 7) return -1;
+            return flipped ? (7 - rw) * 8 + (7 - c) : rw * 8 + c;
+        };
+        const board = new Array(64).fill('.');
+        const roles = {pawn: 'p', knight: 'n', bishop: 'b', rook: 'r', queen: 'q', king: 'k'};
+        let count = 0;
+        for (const p of cb.querySelectorAll('piece')) {
+            const cl = p.classList;
+            if (cl.contains('ghost') || cl.contains('dragging') || cl.contains('anim') || cl.contains('fading')) return null;   // a piece is moving: wait
+            const white = cl.contains('white'), black = cl.contains('black');
+            let role = null;
+            for (const c of cl) if (roles[c]) role = roles[c];
+            if (!role || white === black) continue;
+            const i = toIdx(p);
+            if (i < 0) continue;
+            board[i] = white ? role.toUpperCase() : role;
+            count++;
+        }
+        if (count < 2) return null;
+        const last = [];
+        for (const s of cb.querySelectorAll('square.last-move')) {
+            const i = toIdx(s);
+            if (i >= 0) last.push(i);
+        }
+        return {board, last: last.length === 2 ? last : [], bottom: flipped ? 'b' : 'w', flipped, el: cb, rect, kind: 'lichess'};
+    }
+
+    // ---- any other chess website: find the pieces by what the page says about them, then lay them on an 8 x 8 grid
+    const PIECE_SELECTOR = [
+        '[data-piece]', '[data-pc]', '[data-figure]', '[data-chess-piece]', '[data-role]', 'piece', 'chess-piece', 'img[alt]', 'img[src]',
+        '[class*="piece" i]', '[class*="figure" i]', '[class*="chessman" i]', '[class*="pawn" i]', '[class*="knight" i]',
+        '[class*="bishop" i]', '[class*="rook" i]', '[class*="queen" i]', '[class*="king" i]',
+        '.wp,.wn,.wb,.wr,.wq,.wk,.bp,.bn,.bb,.br,.bq,.bk', 'svg[aria-label]', '[aria-label*="pawn" i],[aria-label*="knight" i],[aria-label*="bishop" i],[aria-label*="rook" i],[aria-label*="queen" i],[aria-label*="king" i]'
+    ].join(',');
+    const GLYPHS = {'♔': 'K', '♕': 'Q', '♖': 'R', '♗': 'B', '♘': 'N', '♙': 'P', '♚': 'k', '♛': 'q', '♜': 'r', '♝': 'b', '♞': 'n', '♟': 'p'};
+    const WORD_TYPE = {pawn: 'p', knight: 'n', bishop: 'b', rook: 'r', queen: 'q', king: 'k', horse: 'n'};
+
+    /** "wP", "white-knight", "Chess_qdt45.svg", "bk", "P" ... -> 'P' (White pawn) / 'n' (Black knight), or null */
+    function pieceFromText(str) {
+        if (!str) return null;
+        const s = String(str);
+        if (s.length > 160) return null;
+        let m = /(^|[\s\/_.\-:])(white|black|light|dark)[\s_\-]?(pawn|knight|bishop|rook|queen|king)(?![a-z])/i.exec(s)
+            || /(^|[\s\/_.\-:])(pawn|knight|bishop|rook|queen|king)[\s_\-]?(white|black)(?![a-z])/i.exec(s);
+        if (m) {
+            const a = m[2].toLowerCase(), b = m[3].toLowerCase();
+            const colorWord = WORD_TYPE[a] ? b : a, typeWord = WORD_TYPE[a] ? a : b;
+            const white = colorWord === 'white' || colorWord === 'light';
+            const t = WORD_TYPE[typeWord];
+            return white ? t.toUpperCase() : t;
+        }
+        m = /Chess_([kqrbnp])([ld])t\d*/i.exec(s);                                                  // the Wikipedia piece set
+        if (m) return m[2].toLowerCase() === 'l' ? m[1].toUpperCase() : m[1].toLowerCase();
+        m = /(^|[\s\/_.\-:])([wb])[\s_\-]?([pnbrqk])(?![a-z])/i.exec(s);                          // wP, w-p, bK, piece-wn
+        if (m && (m[2] === m[2].toLowerCase() || m[3] === m[3].toUpperCase() || /^[WB][PNBRQK]$/.test(m[2] + m[3]))) {
+            return m[2].toLowerCase() === 'w' ? m[3].toUpperCase() : m[3].toLowerCase();
+        }
+        m = /^[\s]*([pnbrqkPNBRQK])[\s]*$/.exec(s);                                                  // a FEN letter on its own
+        if (m) return m[1];
+        return null;
+    }
+
+    function pieceOfElement(el) {
+        const attrs = ['data-piece', 'data-pc', 'data-figure', 'data-chess-piece', 'data-role', 'aria-label', 'alt', 'title'];
+        const role = el.getAttribute && el.getAttribute('data-role');
+        const colorAttr = el.getAttribute && (el.getAttribute('data-color') || el.getAttribute('data-side') || el.getAttribute('data-player'));
+        if (role && colorAttr) {
+            const t = WORD_TYPE[String(role).toLowerCase()] || (/^[pnbrqk]$/i.test(role) ? role.toLowerCase() : null);
+            const c = String(colorAttr).toLowerCase();
+            if (t && (c === 'white' || c === 'w' || c === 'black' || c === 'b')) return c[0] === 'w' ? t.toUpperCase() : t;
+        }
+        for (const a of attrs) {
+            const v = el.getAttribute && el.getAttribute(a);
+            const p = v ? pieceFromText(v) : null;
+            if (p) return p;
+        }
+        let cls = '';
+        if (typeof el.className === 'string') cls = el.className;
+        else if (el.className && typeof el.className.baseVal === 'string') cls = el.className.baseVal;
+        if (cls) {
+            for (const tok of cls.split(/\s+/)) {
+                const p = pieceFromText(tok);
+                if (p && tok.length > 1) return p;
+            }
+            const p2 = pieceFromText(cls.replace(/\s+/g, ' '));
+            if (p2 && /piece|figure|chessman/i.test(cls)) return p2;
+        }
+        const src = el.currentSrc || (el.getAttribute && (el.getAttribute('src') || el.getAttribute('href') || el.getAttribute('xlink:href')));
+        if (src) {
+            const file = String(src).split('?')[0].split('#')[0].split('/').slice(-2).join('/');
+            const p = pieceFromText(file);
+            if (p) return p;
+        }
+        try {
+            const bg = getComputedStyle(el).backgroundImage;
+            if (bg && bg !== 'none') {
+                const mm = /url\(["']?([^"')]+)/.exec(bg);
+                if (mm) {
+                    const p = pieceFromText(mm[1].split('?')[0].split('/').slice(-2).join('/'));
+                    if (p) return p;
+                }
+            }
+        } catch (e) { /* ignore */ }
+        const txt = el.children && el.children.length === 0 ? (el.textContent || '').trim() : '';
+        if (txt.length === 1 && GLYPHS[txt]) return GLYPHS[txt];
+        return null;
+    }
+
+    const genericState = {container: null, flipMemory: null};
+
+    function squareish(r) {
+        return r.width >= 120 && Math.abs(r.width - r.height) <= Math.max(6, r.width * 0.04);
+    }
+
+    function genericCandidates(root) {
+        const out = [];
+        let list;
+        try {
+            list = root.querySelectorAll(PIECE_SELECTOR);
+        } catch (e) {
+            return out;
+        }
+        let looked = 0;
+        for (const el of list) {
+            if (++looked > 700) break;                                              // a huge page: look at the first few hundred matches only
+            const r = el.getBoundingClientRect();
+            if (r.width < 12 || r.height < 12 || r.width > 260 || r.height > 260) continue;
+            const ratio = r.width / r.height;
+            if (ratio < 0.6 || ratio > 1.6) continue;
+            if (r.bottom <= 0 || r.right <= 0) continue;
+            const pc = pieceOfElement(el);
+            if (!pc) continue;
+            out.push({el, rect: r, pc});
+        }
+        // text glyph boards (a table of unicode pieces) when nothing else was found
+        if (out.length < 4) {
+            try {
+                const walker = document.createTreeWalker(root === document ? document.body : root, NodeFilter.SHOW_TEXT);
+                let n, seen = 0;
+                while ((n = walker.nextNode()) && seen < 400) {
+                    const t = n.nodeValue && n.nodeValue.trim();
+                    if (t && t.length === 1 && GLYPHS[t] && n.parentElement) {
+                        const el = n.parentElement, r = el.getBoundingClientRect();
+                        if (r.width >= 12 && r.height >= 12) out.push({el, rect: r, pc: GLYPHS[t]});
+                        seen++;
+                    }
+                }
+            } catch (e) { /* ignore */ }
+        }
+        return out;
+    }
+
+    /** The smallest near-square element that holds most of the pieces = the board. */
+    function findBoardContainer(cands) {
+        const score = new Map();
+        for (const c of cands) {
+            let a = c.el.parentElement, depth = 0;
+            while (a && depth < 8) {
+                const r = a.getBoundingClientRect();
+                if (squareish(r) && r.width <= 1400) score.set(a, (score.get(a) || 0) + 1);
+                a = a.parentElement;
+                depth++;
+            }
+        }
+        let best = null, bestCount = 0;
+        for (const [el, n] of score) {
+            if (n > bestCount || (n === bestCount && best && el.getBoundingClientRect().width < best.getBoundingClientRect().width)) {
+                best = el;
+                bestCount = n;
+            }
+        }
+        return bestCount >= 2 ? best : null;
+    }
+
+    const FLIP_RE = /(^|[\s_\-])(flipped|is-flipped|flip|reversed|rotated|orientation[\s_\-]?black|black[\s_\-]?(bottom|side|orientation|perspective)|bottom[\s_\-]?black|player[\s_\-]?black|view[\s_\-]?black)($|[\s_\-])/i;
+
+    function orientationHints(container) {
+        let a = container, d = 0;
+        while (a && d < 5) {
+            const cls = typeof a.className === 'string' ? a.className : '';
+            if (FLIP_RE.test(cls)) return true;
+            for (const name of ['data-orientation', 'orientation', 'data-flipped', 'data-flip', 'data-side', 'data-perspective', 'data-color']) {
+                const v = a.getAttribute && a.getAttribute(name);
+                if (v !== null && v !== undefined && /^(black|b|true|1|flipped|reversed)$/i.test(String(v))) return true;
+            }
+            a = a.parentElement;
+            d++;
+        }
+        return false;
+    }
+
+    /** true when the files run h..a / ranks 1..8 downwards (from the coordinate labels), false for the normal view, null when there are none */
+    function orientationFromLabels(container, rect) {
+        const found = {};
+        const pad = rect.width * 0.12;
+        const area = container.parentElement || container;
+        let list;
+        try {
+            list = area.querySelectorAll('*');
+        } catch (e) {
+            return null;
+        }
+        let n = 0;
+        for (const el of list) {
+            if (++n > 700) break;
+            if (el.children.length > 0) continue;
+            const t = (el.textContent || '').trim();
+            if (!/^([1-8]|[a-h])$/.test(t)) continue;
+            const r = el.getBoundingClientRect();
+            if (r.left < rect.left - pad || r.right > rect.right + pad || r.top < rect.top - pad || r.bottom > rect.bottom + pad) continue;
+            if (!(t in found)) found[t] = {x: r.left + r.width / 2, y: r.top + r.height / 2};
+        }
+        if (found['1'] && found['8'] && Math.abs(found['1'].y - found['8'].y) > rect.height * 0.4) return found['1'].y < found['8'].y;
+        if (found['a'] && found['h'] && Math.abs(found['a'].x - found['h'].x) > rect.width * 0.4) return found['a'].x > found['h'].x;
+        return null;
+    }
+
+    function lastMoveCells(container, rect, cell, toIdx, exclude) {
+        const cells = new Set();
+        let list;
+        try {
+            list = container.querySelectorAll('[class*="last" i],[class*="highlight" i],[class*="hl" i],[class*="from" i],[class*="move" i],[class*="mark" i]');
+        } catch (e) {
+            return [];
+        }
+        let n = 0;
+        for (const el of list) {
+            if (++n > 300) break;
+            if (exclude.has(el)) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width < cell * 0.8 || r.width > cell * 1.25 || r.height < cell * 0.8 || r.height > cell * 1.25) continue;
+            const cls = typeof el.className === 'string' ? el.className : '';
+            if (!/(last|high|hl|from|to\b|move|mark)/i.test(cls)) continue;
+            const i = toIdx(r);
+            if (i >= 0) cells.add(i);
+        }
+        return cells.size === 2 ? Array.from(cells) : [];
+    }
+
+    function readGeneric() {
+        let cands;
+        const cached = genericState.container;
+        if (cached && cached.isConnected) {
+            cands = genericCandidates(cached);
+            if (cands.length < 2) {
+                genericState.container = null;
+                return null;
+            }
+        } else {
+            genericState.container = null;
+            cands = genericCandidates(document);
+            if (cands.length < 4) return null;
+        }
+        const container = cached && cached.isConnected ? cached : findBoardContainer(cands);
+        if (!container) return null;
+        const rect = container.getBoundingClientRect();
+        if (!squareish(rect)) {
+            genericState.container = null;
+            return null;
+        }
+        genericState.container = container;
+        const cell = rect.width / 8;
+        // 1) place every piece on a cell; refuse while one is between two cells (a move animation) or two pieces share a cell
+        const grid = new Array(64).fill(null);
+        let count = 0, wSum = 0, wN = 0, bSum = 0, bN = 0;
+        const pieceEls = new Set();
+        for (const c of cands) {
+            if (!container.contains(c.el)) continue;
+            const cx = c.rect.left + c.rect.width / 2, cy = c.rect.top + c.rect.height / 2;
+            const col = Math.floor((cx - rect.left) / cell), row = Math.floor((cy - rect.top) / cell);
+            if (col < 0 || col > 7 || row < 0 || row > 7) continue;
+            const dx = (cx - rect.left) / cell - col - 0.5, dy = (cy - rect.top) / cell - row - 0.5;
+            if (Math.abs(dx) > 0.3 || Math.abs(dy) > 0.3) return null;               // still moving
+            const at = row * 8 + col;
+            if (grid[at] && grid[at] !== c.pc) return null;                           // two different pieces on one square: a ghost or an animation
+            if (!grid[at]) {
+                grid[at] = c.pc;
+                count++;
+                if (c.pc === c.pc.toUpperCase()) { wSum += row; wN++; } else { bSum += row; bN++; }
+            }
+            pieceEls.add(c.el);
+        }
+        if (count < 2) return null;
+        // 2) which colour is at the bottom?
+        let flipped = orientationFromLabels(container, rect);
+        if (flipped === null) {
+            if (orientationHints(container)) flipped = true;
+            else if (wN && bN) {
+                const diff = wSum / wN - bSum / bN;                                       // White pieces sit lower on the screen (bigger row number) in the normal view
+                if (Math.abs(diff) >= 1.0 || genericState.flipMemory === null) {
+                    genericState.flipMemory = diff < 0;
+                }
+                flipped = genericState.flipMemory;
+            } else {
+                flipped = genericState.flipMemory === null ? false : genericState.flipMemory;
+            }
+        } else {
+            genericState.flipMemory = flipped;
+        }
+        const board = new Array(64).fill('.');
+        for (let at = 0; at < 64; at++) {
+            if (!grid[at]) continue;
+            board[flipped ? 63 - at : at] = grid[at];
+        }
+        const toIdx = (r) => {
+            const col = Math.floor((r.left + r.width / 2 - rect.left) / cell), row = Math.floor((r.top + r.height / 2 - rect.top) / cell);
+            if (col < 0 || col > 7 || row < 0 || row > 7) return -1;
+            return flipped ? 63 - (row * 8 + col) : row * 8 + col;
+        };
+        const last = lastMoveCells(container, rect, cell, toIdx, pieceEls);
+        return {board, last, bottom: flipped ? 'b' : 'w', flipped, el: container, rect, kind: 'generic'};
+    }
+
+    function readBoard() {
+        const h = location.hostname;
+        try {
+            let rd = null;
+            if (h.endsWith('chess.com')) rd = readChessCom();
+            else if (h.endsWith('lichess.org')) rd = readLichess();
+            if (rd) return rd;
+            return readGeneric();
+        } catch (e) { /* the page changed under us: try again on the next look */ }
+        return null;
+    }
+
+    // ====================================================================== Patricia 5.1 host (WebAssembly "reactor" module)
+    /**
+     * Runs the Patricia WebAssembly module (built by userscript/engines/build-patricia-wasm.sh). Self-contained on purpose: its text is
+     * also put into a Web Worker, so it must not use anything from the outside.
+     * @param bytes ArrayBuffer of patricia-5.1.wasm
+     * @param emit  called with every line the engine prints
+     * @returns Promise of {send(lines)}: gives the engine UCI lines and returns after it has answered them (a "go" is answered
+     *          completely before send() returns, the search runs inside it)
+     */
+    function makePatricia(bytes, emit) {
+        let mem = null;
+        const stdin = [];
+        let cur = null, curPos = 0;
+        let outBuf = '';
+        const te = new TextEncoder(), td = new TextDecoder();
+        const view = () => new DataView(mem.buffer);
+        const wasi = {
+            environ_sizes_get(a, b) { const v = view(); v.setUint32(a, 0, true); v.setUint32(b, 0, true); return 0; },
+            environ_get() { return 0; },
+            clock_time_get(id, prec, out) { const t = BigInt(Math.round((typeof performance !== 'undefined' ? performance.timeOrigin + performance.now() : Date.now()) * 1e6)); view().setBigUint64(out, t, true); return 0; },
+            fd_close() { return 0; },
+            fd_fdstat_get(fd, out) { const v = view(); v.setUint8(out, fd <= 2 ? 2 : 4); v.setUint16(out + 2, 0, true); v.setBigUint64(out + 8, 0n, true); v.setBigUint64(out + 16, 0n, true); return 0; },
+            fd_seek() { return 70; },
+            fd_read(fd, iovs, n, nread) {
+                const v = view(); let total = 0;
+                if (fd !== 0) { v.setUint32(nread, 0, true); return 0; }
+                for (let i = 0; i < n; i++) {
+                    const ptr = v.getUint32(iovs + i * 8, true), len = v.getUint32(iovs + i * 8 + 4, true);
+                    let got = 0;
+                    while (got < len) {
+                        if (!cur || curPos >= cur.length) { cur = stdin.length ? stdin.shift() : null; curPos = 0; if (!cur) break; }
+                        const k = Math.min(len - got, cur.length - curPos);
+                        new Uint8Array(mem.buffer, ptr + got, k).set(cur.subarray(curPos, curPos + k));
+                        got += k; curPos += k;
+                    }
+                    total += got;
+                    if (got < len) break;
+                }
+                v.setUint32(nread, total, true);
+                return 0;                                   // 0 bytes = end of input: the UCI loop returns
+            },
+            fd_write(fd, iovs, n, nwritten) {
+                const v = view(); let total = 0;
+                for (let i = 0; i < n; i++) {
+                    const ptr = v.getUint32(iovs + i * 8, true), len = v.getUint32(iovs + i * 8 + 4, true);
+                    if (fd === 1 || fd === 2) outBuf += td.decode(new Uint8Array(mem.buffer, ptr, len));
+                    total += len;
+                }
+                v.setUint32(nwritten, total, true);
+                let p;
+                while ((p = outBuf.indexOf('\n')) >= 0) { const line = outBuf.slice(0, p).replace(/\r$/, ''); outBuf = outBuf.slice(p + 1); if (line) emit(line); }
+                return 0;
+            },
+            proc_exit(code) { throw new Error('the engine stopped (' + code + ')'); },
+            random_get(ptr, len) { const a = new Uint8Array(mem.buffer, ptr, len); for (let i = 0; i < len; i++) a[i] = (Math.random() * 256) | 0; return 0; }
+        };
+        return WebAssembly.instantiate(bytes, {wasi_snapshot_preview1: wasi}).then((r) => {
+            const ex = r.instance.exports;
+            mem = ex.memory;
+            if (ex._initialize) ex._initialize();
+            ex.patricia_init();
+            return {
+                send(lines) {
+                    for (const l of lines) stdin.push(te.encode(l + '\n'));
+                    ex.patricia_run();
+                    if (outBuf) { emit(outBuf); outBuf = ''; }
+                }
+            };
+        });
+    }
+
+
+    // ====================================================================== settings
+    const DEFAULTS = {
+        enabled: true, side: 'auto', think: 1, elo: '', human: false, aggressive: false, fastMate: true, avoidDraws: false, automove: false,
+        hideDebug: true, x: null, y: 60, collapsed: false, features: true, shown: {}
+    };
+    const THINK_MS = [500, 1200, 3500];
+    const THINK_NAMES = ['Fast', 'Normal', 'Deep'];
+    const SF_NAME = 'Stockfish 19', PAT_NAME = 'Patricia 5.1';
+    const SF_FILES = [
+        ['https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/stockfish-19-lite-single.js', 'https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/stockfish-19-lite-single.wasm'],
+        ['https://unpkg.com/stockfish@19.0.2/bin/stockfish-19-lite-single.js', 'https://unpkg.com/stockfish@19.0.2/bin/stockfish-19-lite-single.wasm']
+    ];
+    const REPO = 'hhhhhahajnzannzj/chess-helper';
+    const PAT_FILES = [
+        'https://raw.githubusercontent.com/' + REPO + '/main/userscript/engines/patricia-5.1.wasm',
+        'https://cdn.jsdelivr.net/gh/' + REPO + '@main/userscript/engines/patricia-5.1.wasm',
+        'https://raw.githubusercontent.com/' + REPO + '/human-like/userscript/engines/patricia-5.1.wasm',
+        'https://cdn.jsdelivr.net/gh/' + REPO + '@human-like/userscript/engines/patricia-5.1.wasm'
+    ];
+    const CLOUD_EVAL = 'https://lichess.org/api/cloud-eval';
+
+    const store = {
+        get(k, d) {
+            try {
+                if (typeof GM_getValue === 'function') return GM_getValue(k, d);
+            } catch (e) { /* use the page storage */ }
+            try {
+                const v = localStorage.getItem('chess-helper-' + k);
+                return v === null ? d : JSON.parse(v);
+            } catch (e) {
+                return d;
+            }
+        },
+        set(k, v) {
+            try {
+                if (typeof GM_setValue === 'function') {
+                    GM_setValue(k, v);
+                    return;
+                }
+            } catch (e) { /* use the page storage */ }
+            try {
+                localStorage.setItem('chess-helper-' + k, JSON.stringify(v));
+            } catch (e) { /* nothing to do */ }
+        }
+    };
+    const settings = {};
+    for (const k of Object.keys(DEFAULTS)) {
+        let v = store.get(k, DEFAULTS[k]);
+        if (typeof v !== typeof DEFAULTS[k] && DEFAULTS[k] !== null) v = DEFAULTS[k];
+        settings[k] = v;
+    }
+    const save = (k, v) => {
+        settings[k] = v;
+        store.set(k, v);
+    };
+    /** The typed elo as a number (0 = none typed or off). */
+    const eloNumber = () => {
+        const n = parseInt(String(settings.elo).replace(/[^0-9]/g, ''), 10);
+        return Number.isFinite(n) && n >= ACC.ELO_MIN ? Math.min(n, ACC.ELO_MAX) : 0;
+    };
+
+
+    // ====================================================================== the engines (Stockfish 19 and Patricia 5.1 in WebAssembly)
+    const unsafeWin = () => (typeof unsafeWindow !== 'undefined' && unsafeWindow) || window;
+    const delay = (ms) => new Promise((r) => setTimeout(r, ms));
+    const errText = (e) => String((e && (e.message || e.reason || e.type)) || e || 'unknown error').slice(0, 160);
+
+    function gmGet(url, type, onProgress) {
+        return new Promise((resolve, reject) => {
+            const gm = typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest
+                : (typeof GM !== 'undefined' && GM && typeof GM.xmlHttpRequest === 'function' ? GM.xmlHttpRequest : null);
+            if (gm) {
+                try {
+                    gm({
+                        method: 'GET', url, responseType: type === 'text' ? 'text' : 'arraybuffer', timeout: 120000,
+                        onprogress: (p) => { if (onProgress && p && p.lengthComputable) onProgress(p.loaded / p.total); },
+                        onload: (r) => (r.status >= 200 && r.status < 300 && r.response ? resolve(r.response) : reject(new Error('HTTP ' + r.status + ' from ' + new URL(url).host))),
+                        onerror: () => reject(new Error('network error (' + new URL(url).host + ')')),
+                        ontimeout: () => reject(new Error('timeout (' + new URL(url).host + ')'))
+                    });
+                    return;
+                } catch (e) { /* fall through to fetch */ }
+            }
+            fetch(url).then((r) => (r.ok ? (type === 'text' ? r.text() : r.arrayBuffer()) : Promise.reject(new Error('HTTP ' + r.status)))).then(resolve, reject);
+        });
+    }
+
+    // the downloaded engine files are kept in the browser (IndexedDB of this site) so they are fetched only once per site
+    const idbCache = {
+        open() {
+            return new Promise((resolve, reject) => {
+                try {
+                    const rq = indexedDB.open('chess-helper-cache', 1);
+                    rq.onupgradeneeded = () => rq.result.createObjectStore('f');
+                    rq.onsuccess = () => resolve(rq.result);
+                    rq.onerror = () => reject(rq.error);
+                } catch (e) { reject(e); }
+            });
+        },
+        async get(key) {
+            try {
+                const db = await this.open();
+                return await new Promise((resolve) => {
+                    const rq = db.transaction('f').objectStore('f').get(key);
+                    rq.onsuccess = () => resolve(rq.result || null);
+                    rq.onerror = () => resolve(null);
+                });
+            } catch (e) { return null; }
+        },
+        async put(key, val) {
+            try {
+                const db = await this.open();
+                await new Promise((resolve) => {
+                    const tx = db.transaction('f', 'readwrite');
+                    tx.objectStore('f').put(val, key);
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => resolve();
+                });
+            } catch (e) { /* the cache is optional */ }
+        }
+    };
+
+    /** Downloads one file from the first host that answers (with a cache). */
+    async function fetchFile(key, urls, type, onProgress) {
+        const hit = await idbCache.get(key);
+        if (hit && (type === 'text' ? typeof hit === 'string' && hit.length > 1000 : hit.byteLength > 100000)) return hit;
+        const errors = [];
+        for (const u of urls) {
+            try {
+                const data = await gmGet(u, type, onProgress);
+                if (type !== 'text' && !(data && data.byteLength > 100000)) throw new Error('empty answer from ' + new URL(u).host);
+                idbCache.put(key, data);
+                return data;
+            } catch (e) {
+                errors.push(errText(e));
+            }
+        }
+        throw new Error('download failed: ' + errors.join('; '));
+    }
+
+    /** A UCI engine behind a "transport" {post(line), terminate(), onLine}. Analyses run one after the other. */
+    class UciEngine {
+        constructor(label, transport) {
+            this.label = label;
+            this.t = transport;
+            this.waiters = [];
+            this.cur = null;
+            this.chain = Promise.resolve();
+            this.opts = {};
+            this.t.onLine = (l) => this._line(String(l));
+        }
+
+        _line(l) {
+            if (this.cur) this.cur(l);
+            for (const w of this.waiters.slice()) {
+                if (w.pred(l)) {
+                    this.waiters.splice(this.waiters.indexOf(w), 1);
+                    clearTimeout(w.timer);
+                    w.resolve(l);
+                }
+            }
+        }
+
+        waitFor(pred, ms, what) {
+            return new Promise((resolve, reject) => {
+                const w = {pred, resolve};
+                w.timer = setTimeout(() => {
+                    this.waiters.splice(this.waiters.indexOf(w), 1);
+                    reject(new Error('no answer to "' + what + '" within ' + Math.round(ms / 1000) + ' s'));
+                }, ms);
+                this.waiters.push(w);
+            });
+        }
+
+        async init() {
+            const ok = this.waitFor((l) => l === 'uciok', 20000, 'uci');
+            this.t.post('uci');
+            await ok;
+            await this.setOption('Hash', 32);
+            const ready = this.waitFor((l) => l === 'readyok', 20000, 'isready');
+            this.t.post('isready');
+            await ready;
+        }
+
+        async setOption(name, value) {
+            if (this.opts[name] === value) return;
+            this.opts[name] = value;
+            this.t.post('setoption name ' + name + ' value ' + value);
+        }
+
+        get crashed() {
+            return !!this.t.crashed;
+        }
+
+        abort() {
+            if (this.cur) this.t.post('stop');
+        }
+
+        /** @param req {fen, movetime, multipv, mate} -> {best, lines:[{multipv, cp, mate, pv, depth}], label} */
+        analyze(req) {
+            const run = () => this._analyze(req);
+            this.chain = this.chain.then(run, run);
+            return this.chain;
+        }
+
+        async _analyze(req) {
+            const lines = new Map();
+            let depthSeen = 0;
+            const done = new Promise((resolve) => {
+                this.cur = (l) => {
+                    if (l.indexOf('info ') === 0) {
+                        const info = parseInfo(l);
+                        if (!info || !info.pv.length) return;
+                        const bound = / (lowerbound|upperbound)( |$)/.test(l);
+                        const m = /\bdepth (\d+)/.exec(l);
+                        info.depth = m ? Number(m[1]) : 0;
+                        info.move = info.pv[0];
+                        const old = lines.get(info.multipv);
+                        if (bound && old) return;
+                        lines.set(info.multipv, info);
+                        depthSeen = Math.max(depthSeen, info.depth);
+                    } else if (l.indexOf('bestmove') === 0) {
+                        resolve(l.split(/\s+/)[1]);
+                    }
+                };
+            });
+            try {
+                await this.setOption('MultiPV', Math.max(1, req.multipv || 1));
+                this.t.post('position fen ' + req.fen);
+                this.t.post('go ' + (req.mate ? 'mate ' + req.mate + ' ' : '') + 'movetime ' + Math.max(50, Math.round(req.movetime || 1000)));
+                const best = await Promise.race([done, delay((req.movetime || 1000) + 12000).then(() => { throw new Error('the engine did not finish'); })]);
+                const list = Array.from(lines.values()).sort((a, b) => a.multipv - b.multipv);
+                return {best: best && best !== '(none)' ? best : (list[0] ? list[0].move : null), lines: list, label: this.label, depth: depthSeen};
+            } catch (e) {
+                this.t.post('stop');
+                throw e;
+            } finally {
+                this.cur = null;
+            }
+        }
+
+        terminate() {
+            try { this.t.terminate(); } catch (e) { /* closed */ }
+        }
+    }
+
+    /** A Web Worker as a transport. Plain text messages are engine lines; objects are control messages of our own workers. */
+    function workerTransport(worker, wrapCommand) {
+        const t = {
+            onLine() {},
+            post(cmd) { worker.postMessage(wrapCommand ? wrapCommand(cmd) : cmd); },
+            terminate() { try { worker.terminate(); } catch (e) { /* closed */ } }
+        };
+        worker.addEventListener('message', (e) => {
+            if (typeof e.data === 'string') t.onLine(e.data);
+            else if (e.data && e.data.t === 'error') {                           // the engine crashed (a WebAssembly trap): finish the waiting search at once
+                t.crashed = true;
+                t.onLine('info string error ' + e.data.m);
+                t.onLine('bestmove (none)');
+            }
+        });
+        worker.addEventListener('error', () => {
+            t.crashed = true;
+            t.onLine('bestmove (none)');
+        });
+        return t;
+    }
+
+    /** Waits until a Worker either says something or fails (a page's security policy shows up as an "error" event). */
+    function workerAlive(worker, ms) {
+        return new Promise((resolve, reject) => {
+            const timer = setTimeout(() => resolve(), ms);
+            worker.addEventListener('error', (e) => { clearTimeout(timer); reject(new Error('the page blocked the worker (' + errText(e) + ')')); }, {once: true});
+        });
+    }
+
+    async function makeWorker(url, how) {
+        if (how === 'page') {
+            const W = unsafeWin().Worker;
+            if (!W) throw new Error('no Worker in the page');
+            return new W(url);
+        }
+        return new Worker(url);
+    }
+
+    /** Stockfish 19 (lite, single thread) from jsDelivr/unpkg inside a Web Worker. */
+    async function startStockfish(note) {
+        const errors = [];
+        note('Downloading Stockfish 19 (2 MB)...');
+        let js, wasm;
+        const dl = [];
+        for (const [jsUrl, wasmUrl] of SF_FILES) {
+            try {
+                js = await fetchFile('sf19.js', [jsUrl], 'text');
+                wasm = await fetchFile('sf19.wasm', [wasmUrl], 'bin', (p) => note('Downloading Stockfish 19... ' + Math.round(p * 100) + ' %'));
+                break;
+            } catch (e) { dl.push(errText(e)); }
+        }
+        if (!js || !wasm) throw new Error(dl.join(' | '));
+        const wasmUrl = URL.createObjectURL(new Blob([wasm], {type: 'application/wasm'}));
+        const jsUrl = URL.createObjectURL(new Blob([js], {type: 'text/javascript'})) + '#' + encodeURIComponent(wasmUrl);
+        for (const how of ['script', 'page']) {
+            let w = null;
+            try {
+                note('Starting Stockfish 19 (' + how + ' worker)...');
+                w = await makeWorker(jsUrl, how);
+                const eng = new UciEngine(SF_NAME, workerTransport(w));
+                await Promise.race([workerAlive(w, 25000).then(() => new Promise(() => {})), eng.init()]);
+                eng.mode = how + ' worker';
+                return eng;
+            } catch (e) {
+                errors.push(how + ' worker: ' + errText(e));
+                try { if (w) w.terminate(); } catch (e2) { /* closed */ }
+            }
+        }
+        throw new Error(errors.join(' | '));
+    }
+
+    function patriciaWorkerSource() {
+        return makePatricia.toString() + '\n' +
+            'var P = null;\n' +
+            'self.onmessage = function (e) {\n' +
+            '  var d = e.data;\n' +
+            '  if (d.t === "init") {\n' +
+            '    makePatricia(d.bytes, function (l) { self.postMessage(l); }).then(function (p) { P = p; self.postMessage({t: "ready"}); })\n' +
+            '      .catch(function (err) { self.postMessage({t: "error", m: String((err && err.message) || err)}); });\n' +
+            '  } else if (d.t === "send") {\n' +
+            '    try { P.send(d.lines); } catch (err) { self.postMessage({t: "error", m: String((err && err.message) || err)}); }\n' +
+            '  }\n' +
+            '};\n';
+    }
+
+    /** Patricia 5.1 from this project's repository: first in a Web Worker, and when the page forbids that, straight in the page. */
+    async function startPatricia(note) {
+        note('Downloading Patricia 5.1 (6 MB, once)...');
+        const bytes = await fetchFile('patricia-5.1.wasm', PAT_FILES, 'bin', (p) => note('Downloading Patricia 5.1... ' + Math.round(p * 100) + ' %'));
+        const errors = [];
+        const src = patriciaWorkerSource();
+        for (const how of ['script', 'page']) {
+            let w = null;
+            try {
+                note('Starting Patricia 5.1 (' + how + ' worker)...');
+                const url = URL.createObjectURL(new Blob([src], {type: 'text/javascript'}));
+                w = await makeWorker(url, how);
+                const ready = new Promise((resolve, reject) => {
+                    const timer = setTimeout(() => reject(new Error('no answer within 20 s')), 20000);
+                    w.addEventListener('message', (e) => {
+                        if (e.data && e.data.t === 'ready') { clearTimeout(timer); resolve(); }
+                        else if (e.data && e.data.t === 'error') { clearTimeout(timer); reject(new Error(e.data.m)); }
+                    });
+                    w.addEventListener('error', (e) => { clearTimeout(timer); reject(new Error('the page blocked the worker (' + errText(e) + ')')); });
+                });
+                const copy = bytes.slice(0);
+                w.postMessage({t: 'init', bytes: copy}, [copy]);
+                await ready;
+                const eng = new UciEngine(PAT_NAME, workerTransport(w, (cmd) => ({t: 'send', lines: [cmd]})));
+                await eng.init();
+                eng.mode = how + ' worker';
+                return eng;
+            } catch (e) {
+                errors.push(how + ' worker: ' + errText(e));
+                try { if (w) w.terminate(); } catch (e2) { /* closed */ }
+            }
+        }
+        try {                                                                  // no worker allowed: run it in the page (the page is busy while it thinks)
+            note('Starting Patricia 5.1 (in the page)...');
+            let host = null;
+            const tr = {
+                onLine() {},
+                post(cmd) {
+                    setTimeout(() => {
+                        try {
+                            host.send([cmd]);
+                        } catch (e) {                                          // a WebAssembly trap: the engine is gone, a new one starts next time
+                            tr.crashed = true;
+                            tr.onLine('info string error ' + errText(e));
+                            tr.onLine('bestmove (none)');
+                        }
+                    }, 0);
+                },
+                terminate() {}
+            };
+            host = await makePatricia(bytes, (l) => tr.onLine(l));
+            const eng = new UciEngine(PAT_NAME, tr);
+            await eng.init();
+            eng.mode = 'in the page (it can freeze the page for a second)';
+            eng.mainThread = true;
+            return eng;
+        } catch (e) {
+            errors.push('in the page: ' + errText(e));
+        }
+        throw new Error(errors.join(' | '));
+    }
+
+    /** Lichess cloud evaluation: the last resort. It only knows positions that were analysed before. */
+    class CloudEngine {
+        constructor() {
+            this.label = 'Lichess cloud';
+            this.mode = 'cloud';
+        }
+
+        async analyze(req) {
+            const url = CLOUD_EVAL + '?fen=' + encodeURIComponent(req.fen) + '&multiPv=' + Math.max(1, Math.min(5, req.multipv || 1));
+            const txt = await gmGet(url, 'text');
+            const j = JSON.parse(typeof txt === 'string' ? txt : new TextDecoder().decode(txt));
+            if (!j || !j.pvs || !j.pvs.length) throw new Error('Lichess has no stored evaluation for this position');
+            const lines = j.pvs.map((p, i) => {
+                const mv = String(p.moves || '').split(' ');
+                return {multipv: i + 1, cp: p.mate !== undefined ? null : p.cp, mate: p.mate !== undefined ? p.mate : null, pv: mv, move: mv[0], depth: j.depth || 0};
+            });
+            return {best: lines[0].move, lines, label: this.label, depth: j.depth || 0};
+        }
+
+        abort() {}
+    }
+
+    /** Starts every engine at most once; remembers why one failed (the panel shows it). */
+    const Engines = {
+        sf: {state: 'idle', engine: null, error: '', note: '', promise: null},
+        pat: {state: 'idle', engine: null, error: '', note: '', promise: null},
+        cloud: new CloudEngine(),
+        onChange() {},
+        get(kind) {
+            const slot = this[kind];
+            if (slot.promise) return slot.promise;
+            slot.state = 'loading';
+            const note = (n) => { slot.note = n; this.onChange(); };
+            slot.promise = (kind === 'sf' ? startStockfish(note) : startPatricia(note)).then((eng) => {
+                slot.state = 'ready';
+                slot.engine = eng;
+                slot.note = 'ready (' + eng.mode + ')';
+                this.onChange();
+                return eng;
+            }, (e) => {
+                slot.state = 'failed';
+                slot.error = errText(e);
+                slot.note = 'could not start: ' + slot.error;
+                this.onChange();
+                throw e;
+            });
+            slot.promise.catch(() => {});
+            return slot.promise;
+        },
+        retry(kind) {
+            const slot = this[kind];
+            if (slot.engine) slot.engine.terminate();
+            slot.state = 'idle';
+            slot.engine = null;
+            slot.promise = null;
+            slot.error = '';
+        }
+    };
+
+
+    // ====================================================================== choosing the move
+    const rnd = () => Math.random();
+    const givesCheck = (board, uci) => {
+        const mv = parseUci(uci);
+        if (!mv) return false;
+        const pc = board[mv.from];
+        return pc !== '.' && kingAttacked(applyUci(board, uci), other(colorOf(pc)));
+    };
+    const toCand = (l) => ({move: l.move, cp: l.cp, mate: l.mate});
+    const evalOf = (l) => (l ? {cp: l.cp, mate: l.mate} : {cp: null, mate: null});
+
+    /**
+     * Asks the engines in the order of the preference; the first one that answers wins. When the wanted engine cannot start, the
+     * next one answers and the panel says so.
+     */
+    async function runEngines(order, req, trail) {
+        const errors = [];
+        for (const kind of order) {
+            try {
+                let eng;
+                if (kind === 'cloud') eng = Engines.cloud;
+                else eng = await Engines.get(kind);
+                const r = Object.assign({}, req);
+                if (eng.mainThread) r.movetime = Math.min(r.movetime, 900);          // in the page the page itself waits for the engine
+                let res;
+                try {
+                    res = await eng.analyze(r);
+                } finally {
+                    if (eng.crashed && Engines[kind] && Engines[kind].engine === eng) Engines.retry(kind);       // a crashed engine is replaced by a fresh one next time
+                }
+                if (!res || !res.best) throw new Error('no move came back');
+                if (errors.length) trail.push(errors.join(' | '));
+                return {res, engine: eng.label, kind};
+            } catch (e) {
+                errors.push((kind === 'sf' ? SF_NAME : kind === 'pat' ? PAT_NAME : 'Lichess cloud') + ': ' + errText(e));
+            }
+        }
+        throw new Error(errors.join(' | '));
+    }
+
+    /**
+     * @param ctx {fen, board, turn, seen: Map(positionKey -> times), meter: Meter, opts: {...settings}}
+     * @returns {move, kind, note, cp, mate, engine, accuracy}
+     */
+    async function decide(ctx) {
+        const o = ctx.opts, board = ctx.board;
+        const T = THINK_MS[Math.max(0, Math.min(2, o.think))];
+        const elo = o.elo;
+        const trail = [];
+        const done = (move, kind, note, line, extra) => Object.assign({move, kind, note, cp: line ? line.cp : null, mate: line ? line.mate : null, accuracy: null, trail}, extra || {});
+
+        // ---- Aggressive (Patricia 5.1): her attacking move, when Stockfish agrees it is safe; otherwise a healthy check; otherwise the best move
+        const weakened = o.human || elo > 0;
+        if (o.aggressive && !weakened) {
+            let pat = null, sf = null;
+            try {
+                pat = await runEngines(['pat'], {fen: ctx.fen, movetime: Math.round(T * 0.6), multipv: 3}, trail);
+            } catch (e) {
+                trail.push('Aggressive mode: ' + errText(e));
+            }
+            if (pat) {
+                const pm = pat.res.lines.map(toCand).filter((c) => c.mate > 0).sort((a, b) => a.mate - b.mate)[0];
+                if (pm) return done(pm.move, 'mate', 'Aggressive: forced mate in ' + pm.mate + (pm.mate === 1 ? ' move!' : ' moves!'), pat.res.lines[0], {engine: pat.engine});
+            }
+            try {
+                sf = await runEngines(pat ? ['sf'] : ['sf', 'cloud'], {fen: ctx.fen, movetime: T, multipv: 8}, trail);
+            } catch (e) {
+                if (!pat) throw e;
+                trail.push('Stockfish 19 could not check it: ' + errText(e));
+            }
+            if (sf) {
+                const lines = sf.res.lines, top = lineScore(lines[0]);
+                const mate = lines.map(toCand).filter((c) => c.mate > 0).sort((a, b) => a.mate - b.mate)[0];
+                if (mate) return done(mate.move, 'mate', 'Forced mate in ' + mate.mate + (mate.mate === 1 ? ' move!' : ' moves!'), lines[0], {engine: sf.engine});
+                const tol = top >= 300 ? 60 : 100;
+                if (pat) {
+                    const hit = lines.findIndex((l) => l.move === pat.res.best && lineScore(l) >= top - tol);
+                    if (hit >= 0) {
+                        const same = hit === 0;
+                        return done(lines[hit].move, 'attack', 'Aggressive: Patricia 5.1 attacks here' + (same ? ", and Stockfish 19 agrees it is the best move" : ', and Stockfish 19 rates it safe'),
+                            lines[hit], {engine: PAT_NAME + ' + ' + SF_NAME});
+                    }
+                }
+                const ck = lines.find((l) => lineScore(l) >= top - tol && givesCheck(board, l.move));
+                if (ck) return done(ck.move, 'attack', 'Aggressive: a check that keeps the position healthy', ck, {engine: sf.engine});
+                return done(lines[0].move, 'best', 'Aggressive: nothing safe to attack with, so the best move', lines[0], {engine: sf.engine});
+            }
+            const lines = pat.res.lines;                                                   // Stockfish is not available: Patricia alone
+            const ck = lines.find((l) => givesCheck(board, l.move));
+            const pick = ck || lines[0];
+            return done(pick.move, ck ? 'attack' : 'best', 'Aggressive: Patricia 5.1 alone (Stockfish 19 could not start)', pick, {engine: PAT_NAME});
+        }
+
+        // ---- the normal, the elo and the Human-Like paths all start from the same list of candidate moves
+        const weak = elo > 0 && elo < 1000;
+        // Human-Like needs room to play less accurately: when the game so far is above the 70-85 % band it looks at many more moves
+        const above = o.human && ctx.meter.n >= 3 && ctx.meter.mean() > ACC.HIGH - 4;
+        const multipv = weakened ? (above ? 32 : (weak ? 24 : 16)) : (o.avoidDraws ? 4 : 3);
+        let patMove = null;
+        if (o.aggressive) {                                                              // Aggressive + Human-Like / elo: Patricia's attacking idea gets a bigger chance
+            try {
+                const pr = await runEngines(['pat'], {fen: ctx.fen, movetime: Math.round(T * 0.5), multipv: 3}, trail);
+                const pm = pr.res.lines.map(toCand).filter((c) => c.mate > 0).sort((x, y) => x.mate - y.mate)[0];
+                if (pm) return done(pm.move, 'mate', 'Aggressive: forced mate in ' + pm.mate + (pm.mate === 1 ? ' move!' : ' moves!'), pr.res.lines[0], {engine: pr.engine});
+                patMove = pr.res.best;
+            } catch (e) {
+                trail.push('Aggressive mode: ' + errText(e));
+            }
+        }
+        const got = await runEngines(['sf', 'pat', 'cloud'], {fen: ctx.fen, movetime: weakened ? Math.round(T * (above ? 1.6 : 1.3)) : T, multipv}, trail);
+        const lines = got.res.lines;
+        const cands = lines.map(toCand);
+        const mateC = cands.filter((c) => c.mate > 0).sort((a, b) => a.mate - b.mate)[0];
+        if ((o.fastMate || o.aggressive) && mateC) {
+            return done(mateC.move, 'mate', 'Fast checkmate: forced mate in ' + mateC.mate + (mateC.mate === 1 ? ' move!' : ' moves!'), lines[cands.indexOf(mateC)], {engine: got.engine});
+        }
+        if (o.human) {
+            const boost = o.aggressive ? (m) => (m === patMove ? 2.2 : 1) * (givesCheck(board, m) ? 1.3 : 1) : null;
+            const p = humanPick(board, cands, elo, ctx.meter, rnd, boost);
+            const l = lines[p.index];
+            return done(l.move, p.index === 0 ? 'best' : 'human',
+                (o.aggressive ? 'Aggressive + ' : '') + 'Human-Like' + (elo ? ' (elo ' + elo + ')' : '') + ': ' + (p.index === 0 ? 'the best move this time' : 'a move a person could play'),
+                l, {engine: got.engine + (patMove ? ' + ' + PAT_NAME : ''), accuracy: p.accuracy});
+        }
+        if (elo > 0) {
+            let i = strengthPick(cands, elo, rnd);
+            if (o.aggressive && patMove) {                                                // Aggressive: Patricia's attacking move wins ties against the noisy pick
+                const pi = lines.findIndex((l) => l.move === patMove);
+                if (pi >= 0 && lineScore(lines[pi]) >= lineScore(lines[i]) - 40) i = pi;
+            }
+            return done(lines[i].move, i === 0 ? 'best' : 'human', (o.aggressive ? 'Aggressive + ' : '') + 'Elo ' + elo + ': ' + (i === 0 ? 'the best move this time' : 'a human-like slip at this elo'), lines[i], {engine: got.engine + (patMove ? ' + ' + PAT_NAME : '')});
+        }
+        let pick = 0, note = 'The best move';
+        if (o.avoidDraws && lines.length > 1) {                                           // better, and the best move repeats an old position: play on
+            const key = (m) => applyUci(board, m).join('') + other(ctx.turn);
+            const top = lineScore(lines[0]);
+            if ((ctx.seen.get(key(lines[0].move)) || 0) >= 1 && top >= 80) {
+                const alt = lines.findIndex((l, i) => i > 0 && (ctx.seen.get(key(l.move)) || 0) === 0 && lineScore(l) >= top - 60);
+                if (alt > 0) {
+                    pick = alt;
+                    note = 'Draw avoided: you are better, so it plays on for the win';
+                }
+            }
+        }
+        return done(lines[pick].move, 'best', note, lines[pick], {engine: got.engine});
+    }
+
+
+    const CORE = {START_BOARD, idx, fileOf, rankOf, sqName, sqFromName, colorOf, other, sameBoard, kingAttacked, moverOf, moverFromLast, boardIsSane,
+        PositionTracker, boardToFen, parseUci, describeMove, evalText, parseInfo, applyUci, naturalness,
+        winPct, moveAccuracy, lossCap, blurOf, sigmaOf, humanPick, strengthPick, Meter, lineScore, ACC, MATE_SCORE,
+        pieceFromText, makePatricia, UciEngine, decide, Engines, givesCheck, setSettings: (o) => Object.assign(settings, o), settings};
+
+    if (typeof module !== 'undefined' && module.exports) {           // Node tests
+        module.exports = CORE;
+        return;
+    }
+    if (window.__chessHelperRunning) return;
+    window.__chessHelperRunning = true;
+
+    // ====================================================================== the overlay on the board (boxes + arrow)
+    const SVGNS = 'http://www.w3.org/2000/svg';
+    const overlay = (() => {
+        const host = document.createElement('div');
+        host.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;pointer-events:none;z-index:2147483000;';
+        const svg = document.createElementNS(SVGNS, 'svg');
+        svg.setAttribute('viewBox', '0 0 8 8');
+        svg.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none;';
+        host.appendChild(svg);
+        let state = null;                                  // {el, flipped, from, to, important}
+        const cell = (i, flipped) => {
+            const f = fileOf(i), r = rankOf(i);
+            return [flipped ? 7 - f : f, flipped ? r : 7 - r];
+        };
+        const mk = (name, attrs) => {
+            const e = document.createElementNS(SVGNS, name);
+            for (const k of Object.keys(attrs)) e.setAttribute(k, attrs[k]);
+            return e;
+        };
+        function draw() {
+            while (svg.firstChild) svg.removeChild(svg.firstChild);
+            if (!state) return;
+            const [fx, fy] = cell(state.from, state.flipped), [tx, ty] = cell(state.to, state.flipped);
+            const blue = '#1e88e5';
+            for (const [x, y] of [[fx, fy], [tx, ty]]) {
+                svg.appendChild(mk('rect', {x: x + 0.04, y: y + 0.04, width: 0.92, height: 0.92, fill: 'rgba(30,136,229,0.28)', stroke: blue, 'stroke-width': 0.07, rx: 0.06}));
+            }
+            const x1 = fx + 0.5, y1 = fy + 0.5, x2 = tx + 0.5, y2 = ty + 0.5;
+            const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+            const ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+            const head = 0.34, back = 0.42;
+            const ex = x2 - ux * back, ey = y2 - uy * back;
+            svg.appendChild(mk('line', {x1: x1 + ux * 0.28, y1: y1 + uy * 0.28, x2: ex, y2: ey, stroke: blue, 'stroke-width': 0.17, 'stroke-linecap': 'round', opacity: 0.9}));
+            const px = -uy, py = ux;
+            svg.appendChild(mk('polygon', {points: [x2 - ux * 0.08, y2 - uy * 0.08, ex + px * head, ey + py * head, ex - px * head, ey - py * head].join(','), fill: blue, opacity: 0.95}));
+        }
+        function place() {
+            if (!state || !state.el.isConnected) {
+                host.style.width = host.style.height = '0';
+                return;
+            }
+            const r = state.el.getBoundingClientRect();
+            host.style.left = r.left + 'px';
+            host.style.top = r.top + 'px';
+            host.style.width = r.width + 'px';
+            host.style.height = r.height + 'px';
+        }
+        let raf = 0;
+        function loop() {
+            place();
+            raf = state ? requestAnimationFrame(loop) : 0;
+        }
+        return {
+            host,
+            show(el, flipped, from, to) {
+                state = {el, flipped, from, to};
+                if (!host.isConnected) document.documentElement.appendChild(host);
+                draw();
+                place();
+                if (!raf) raf = requestAnimationFrame(loop);
+            },
+            clear() {
+                state = null;
+                draw();
+                place();
+            },
+            shown: () => !!state
+        };
+    })();
+
+
+    // ====================================================================== Auto move: plays the suggested move on the page by itself (opt-in, OFF by default)
+    // It sends the same mouse / pointer / touch events a finger would: first "click the piece, click the square", then "drag the piece",
+    // then a touch tap. After each try it looks at the board again and only counts it as played when the board really changed.
+    const automove = (() => {
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+        const squareCentre = (rd, idx) => {
+            const rect = rd.el.getBoundingClientRect();
+            const f = fileOf(idx), r = rankOf(idx);
+            const col = rd.flipped ? 7 - f : f, row = rd.flipped ? r : 7 - r;
+            return {x: rect.left + (col + 0.5) * rect.width / 8, y: rect.top + (row + 0.5) * rect.height / 8};
+        };
+
+        /** The element a finger would hit at this point (nothing when the helper window or an overlay covers it). */
+        function targetAt(x, y, avoid) {
+            const e = document.elementFromPoint(x, y);
+            if (!e) return null;
+            if (avoid && (e === avoid || avoid.contains(e))) return null;
+            return e;
+        }
+
+        function mouseInit(x, y, buttons, extra) {
+            return Object.assign({bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, screenX: x, screenY: y, button: 0, buttons}, extra || {});
+        }
+        function fireMouse(target, type, x, y, buttons) {
+            target.dispatchEvent(new MouseEvent(type, mouseInit(x, y, buttons)));
+        }
+        function firePointer(target, type, x, y, buttons) {
+            if (typeof PointerEvent !== 'function') return;
+            target.dispatchEvent(new PointerEvent(type, mouseInit(x, y, buttons, {pointerId: 1, pointerType: 'mouse', isPrimary: true, width: 1, height: 1, pressure: buttons ? 0.5 : 0})));
+        }
+        const down = (t, x, y) => { firePointer(t, 'pointerdown', x, y, 1); fireMouse(t, 'mousedown', x, y, 1); };
+        const up = (t, x, y) => { firePointer(t, 'pointerup', x, y, 0); fireMouse(t, 'mouseup', x, y, 0); };
+        const move = (t, x, y, buttons) => { firePointer(t, 'pointermove', x, y, buttons); fireMouse(t, 'mousemove', x, y, buttons); };
+
+        async function clickAt(pt, avoid) {
+            const t = targetAt(pt.x, pt.y, avoid);
+            if (!t) return false;
+            move(t, pt.x, pt.y, 0);
+            down(t, pt.x, pt.y);
+            await sleep(40 + Math.random() * 40);
+            up(t, pt.x, pt.y);
+            fireMouse(t, 'click', pt.x, pt.y, 0);
+            return true;
+        }
+
+        async function dragAt(a, b, avoid) {
+            const t1 = targetAt(a.x, a.y, avoid);
+            if (!t1) return false;
+            move(t1, a.x, a.y, 0);
+            down(t1, a.x, a.y);
+            await sleep(60);
+            const steps = 6;
+            for (let i = 1; i <= steps; i++) {
+                const x = a.x + (b.x - a.x) * i / steps, y = a.y + (b.y - a.y) * i / steps;
+                const t = targetAt(x, y, avoid) || t1;
+                move(t, x, y, 1);
+                document.dispatchEvent(new MouseEvent('mousemove', mouseInit(x, y, 1)));        // pages that listen on the document (chessground)
+                await sleep(25);
+            }
+            const t2 = targetAt(b.x, b.y, avoid);
+            if (!t2) return false;
+            up(t2, b.x, b.y);
+            document.dispatchEvent(new MouseEvent('mouseup', mouseInit(b.x, b.y, 0)));
+            return true;
+        }
+
+        function touchPoint(t, x, y) {
+            return new Touch({identifier: 7, target: t, clientX: x, clientY: y, pageX: x + window.scrollX, pageY: y + window.scrollY, screenX: x, screenY: y});
+        }
+        async function tapAt(pt, avoid) {
+            if (typeof Touch !== 'function' || typeof TouchEvent !== 'function') return false;
+            const t = targetAt(pt.x, pt.y, avoid);
+            if (!t) return false;
+            const tp = touchPoint(t, pt.x, pt.y);
+            const init = (touches, changed) => ({bubbles: true, cancelable: true, composed: true, view: window, touches, targetTouches: touches, changedTouches: changed});
+            t.dispatchEvent(new TouchEvent('touchstart', init([tp], [tp])));
+            await sleep(50);
+            t.dispatchEvent(new TouchEvent('touchend', init([], [tp])));
+            return true;
+        }
+
+        /** Looks for a visible promotion chooser and clicks the wanted piece. null = no chooser found. */
+        async function choosePromotion(letter, avoid) {
+            const want = letter.toLowerCase();
+            const nodes = Array.from(document.querySelectorAll('[class*="promotion" i] *, [id*="promotion" i] *, [class*="promo" i] *'));
+            for (const n of nodes) {
+                const r = n.getBoundingClientRect();
+                if (r.width < 16 || r.height < 16 || r.bottom < 0 || r.right < 0) continue;
+                const txt = [n.className && n.className.baseVal === undefined ? n.className : '', n.getAttribute('data-role'), n.getAttribute('data-piece'), n.getAttribute('aria-label'), n.getAttribute('alt'), n.getAttribute('title')].filter(Boolean).join(' ');
+                const pc = pieceFromText(txt);
+                if (pc && pc.toLowerCase() === want) {
+                    const pt = {x: r.left + r.width / 2, y: r.top + r.height / 2};
+                    if (await clickAt(pt, avoid)) return true;
+                }
+            }
+            return null;
+        }
+
+        const stringOf = (b) => b.join('');
+        /** Waits until the board shows the expected position (the page animates, so it may take a moment). */
+        async function boardIs(expected, ms) {
+            const want = stringOf(expected);
+            const t0 = Date.now();
+            while (Date.now() - t0 < ms) {
+                await sleep(110);
+                let r = null;
+                try { r = readBoard(); } catch (e) { r = null; }
+                if (r && stringOf(r.board) === want) return true;
+            }
+            return false;
+        }
+
+        /**
+         * Plays from -> to. Returns {ok, how} or {ok:false, reason}.
+         * @param rd        the board as it is now
+         * @param promo     'q' / 'r' / 'b' / 'n' or '' (no promotion)
+         * @param expected  the board after the move
+         * @param avoid     an element that must not be clicked (our own window)
+         */
+        async function play(rd, from, to, promo, expected, avoid) {
+            const a = squareCentre(rd, from), b = squareCentre(rd, to);
+            if (!targetAt(a.x, a.y, avoid) || !targetAt(b.x, b.y, avoid)) {
+                return {ok: false, reason: 'The helper window (or something else) covers the board. Drag the window away from the board.'};
+            }
+            const attempts = [
+                ['click', async () => (await clickAt(a, avoid)) && (await sleep(120 + Math.random() * 120), await clickAt(b, avoid))],
+                ['drag', async () => dragAt(a, b, avoid)],
+                ['tap', async () => (await tapAt(a, avoid)) && (await sleep(150), await tapAt(b, avoid))]
+            ];
+            const before = stringOf(rd.board);
+            let first = true;
+            for (const [name, run] of attempts) {
+                if (!first) {                                                  // a slow page: the board may have changed already, so no more clicks
+                    let now = null;
+                    try { now = readBoard(); } catch (e) { now = null; }
+                    if (now && stringOf(now.board) !== before) return {ok: true, how: 'the board changed'};
+                }
+                first = false;
+                let sent = false;
+                try {
+                    sent = await run();
+                } catch (e) {
+                    sent = false;
+                }
+                if (!sent) continue;
+                if (promo) {
+                    await sleep(260);
+                    const got = await choosePromotion(promo, avoid);
+                    if (got === null && promo !== 'q') return {ok: false, reason: 'The promotion piece could not be chosen on this page. Pick it yourself.'};
+                }
+                if (await boardIs(expected, 1100)) return {ok: true, how: name};
+            }
+            return {ok: false, reason: 'The page did not accept the clicks. Play the move yourself (the arrow shows it).'};
+        }
+
+        return {play, squareCentre, targetAt};
+    })();
+
+    // ====================================================================== the helper window (the same look and buttons as the app's floating window)
+    const FEATURES = [
+        ['power', 'Helper ON / OFF'], ['engine', 'Engine: Stockfish 19 / Patricia 5.1'], ['mate', 'Fast Checkmate 100%'], ['draws', 'Avoid draws'],
+        ['human', 'Human-Like'], ['hidedebug', 'Hide debug'], ['elo', 'Type your elo'], ['think', 'Think time'],
+        ['side', 'My piece'], ['both', 'Both sides'], ['auto', 'Auto move'], ['howto', 'How to use']
+    ];
+    const HOW_TO = 'The window opens by itself when a chess board is on the page.\n\n' +
+        '• It reads the board and who has to move from the page. On YOUR turn the blue boxes and the arrow show the move; after you play it waits for your opponent.\n' +
+        '• Engine: Stockfish 19 (normal) or Patricia 5.1 (Aggressive: attacks and checks, but only when Stockfish rates the move safe).\n' +
+        '• Human-Like: plays like a person of the elo you typed (empty = no elo) and keeps the accuracy of the whole game between 70 and 85 %. OFF = the real engine move.\n' +
+        '• Type your elo: a weaker, human-like engine at that elo (without Human-Like it makes the slips only).\n' +
+        '• My piece: Auto = the colour at the bottom of the board. Use White/Black if the page confuses it.\n' +
+        '• Auto move: plays the suggested move on the board by itself (clicks the piece, then the square). OFF at the start; it asks before it turns on. Only on your own turn. With Human-Like on it waits a random, human time first.\n' +
+        '• ⚙ hides or shows the buttons, long-press ⚙ to choose which buttons are shown.\n' +
+        'Fair play: use it for analysis, puzzles, practice and games against the computer.';
+
+    const AUTO_NOTICE = 'Auto move plays the suggested move on the board by itself (it clicks the piece and the square).\n\n' +
+        'Use it only against the computer, for practice or for analysis. Help from an engine, or auto-play, in a game against a person breaks the rules of chess sites and can get the account closed.\n\nTurn Auto move on?';
+
+    const panel = (() => {
+        const host = document.createElement('div');
+        host.style.cssText = 'position:fixed;z-index:2147483600;left:0;top:0;';
+        const root = host.attachShadow({mode: 'open'});
+        root.innerHTML = '<style>' +
+            ':host{all:initial}.card{font:13px/1.35 system-ui,sans-serif;color:#e8ecf4;background:#1F2430;border-radius:14px;width:min(300px,92vw);box-shadow:0 6px 26px rgba(0,0,0,.55);overflow:hidden}' +
+            '.bar{display:flex;align-items:center;gap:4px;padding:6px 8px;background:#11151C;cursor:grab;touch-action:none;user-select:none}' +
+            '.bar b{flex:1;font-size:15px;color:#00E000;white-space:nowrap}.bar button{all:unset;cursor:pointer;padding:2px 9px;font-size:17px;color:#cfd6e6}' +
+            '.body{padding:8px 9px 10px;display:flex;flex-direction:column;gap:6px}' +
+            '.status{white-space:pre-wrap;min-height:34px;font-size:13px}.move{font-weight:700;color:#7cc4ff;font-size:14px}' +
+            '.dbg{white-space:pre-wrap;font-size:11px;color:#9aa4bd}.warn{color:#ffb74d}' +
+            '.row{display:flex;gap:6px}.row>*{flex:1;min-width:0}' +
+            'button.b,input{all:unset;box-sizing:border-box;background:#323A4D;color:#fff;border-radius:8px;padding:7px 8px;text-align:center;cursor:pointer;min-width:0;font-size:12.5px}' +
+            'button.b.on{background:#1B4A24}input{cursor:text;background:#161a24;border:1px solid #3d4660;text-align:left}' +
+            '.how{white-space:pre-wrap;font-size:12px;color:#cdd5e6;background:#161a24;border-radius:8px;padding:8px}' +
+            '.pick{display:flex;flex-direction:column;gap:4px}</style>' +
+            '<div class="card"><div class="bar" id="drag"><b id="title">♞  Chess Helper</b><button id="gear" title="Tap: hide / show the buttons. Long-press: choose the buttons">⚙</button><button id="min" title="Collapse">–</button><button id="close" title="Close">✕</button></div>' +
+            '<div class="body" id="body"><div class="status" id="status">Looking for a chess board…</div><div class="dbg" id="dbg"></div><div id="feat"></div></div></div>';
+        const $ = (id) => root.getElementById(id);
+        const el = (tag, cls, text) => {
+            const e = document.createElement(tag);
+            if (cls) e.className = cls;
+            if (text !== undefined) e.textContent = text;
+            return e;
+        };
+        const api = {host, onChange() {}, onClose() {}, debugLines: [], engineInfo: () => ''};
+        const shown = (k) => settings.shown[k] !== false;
+        let howOpen = false, choosing = false, autoArmed = 0;
+
+        const btn = (label, on, fn) => {
+            const b = el('button', 'b' + (on ? ' on' : ''), label);
+            b.addEventListener('click', fn);
+            return b;
+        };
+        const row = (...items) => {
+            const r = el('div', 'row');
+            for (const i of items) if (i) r.appendChild(i);
+            return r.childNodes.length ? r : null;
+        };
+        const changed = () => {
+            api.refresh();
+            api.onChange();
+        };
+
+        function buildFeatures() {
+            const f = $('feat');
+            f.textContent = '';
+            f.style.cssText = 'display:flex;flex-direction:column;gap:6px';
+            if (choosing) {
+                const p = el('div', 'pick');
+                p.appendChild(el('div', 'dbg', 'Choose the buttons that are shown:'));
+                for (const [k, name] of FEATURES) {
+                    p.appendChild(btn(name + ': ' + (shown(k) ? 'SHOWN' : 'HIDDEN'), shown(k), () => {
+                        const m = Object.assign({}, settings.shown);
+                        m[k] = !shown(k);
+                        save('shown', m);
+                        buildFeatures();
+                    }));
+                }
+                p.appendChild(btn('Done', false, () => {
+                    choosing = false;
+                    api.refresh();
+                }));
+                f.appendChild(p);
+                return;
+            }
+            if (!settings.features) return;
+            if (shown('power')) f.appendChild(btn('Helper: ' + (settings.enabled ? 'ON' : 'OFF'), settings.enabled, () => { save('enabled', !settings.enabled); changed(); }));
+            if (shown('engine')) {
+                f.appendChild(btn(settings.aggressive ? 'Engine: AGGRESSIVE - Patricia 5.1 (tap for NORMAL: Stockfish 19)' : 'Engine: NORMAL - Stockfish 19 (tap for AGGRESSIVE: Patricia 5.1)',
+                    settings.aggressive, () => { save('aggressive', !settings.aggressive); changed(); }));
+            }
+            const r1 = row(shown('mate') && btn('Fast Checkmate 100%', settings.fastMate, () => { save('fastMate', !settings.fastMate); changed(); }),
+                shown('draws') && btn('Avoid draws', settings.avoidDraws, () => { save('avoidDraws', !settings.avoidDraws); changed(); }));
+            if (r1) f.appendChild(r1);
+            const r2 = row(shown('human') && btn('Human-Like', settings.human, () => { save('human', !settings.human); changed(); }),
+                shown('hidedebug') && btn('Hide debug', settings.hideDebug, () => { save('hideDebug', !settings.hideDebug); changed(); }));
+            if (r2) f.appendChild(r2);
+            if (shown('elo')) {
+                const inp = el('input');
+                inp.type = 'text';
+                inp.inputMode = 'numeric';
+                inp.placeholder = 'Type your elo (empty = off)';
+                inp.value = settings.elo;
+                const commit = () => {
+                    const v = inp.value.replace(/[^0-9]/g, '').slice(0, 4);
+                    if (v !== settings.elo) {
+                        save('elo', v);
+                        api.onChange();
+                    }
+                };
+                inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') { commit(); inp.blur(); } });
+                inp.addEventListener('keyup', (e) => e.stopPropagation());
+                inp.addEventListener('keypress', (e) => e.stopPropagation());
+                inp.addEventListener('change', commit);
+                inp.addEventListener('blur', commit);
+                f.appendChild(inp);
+            }
+            const sideName = {auto: 'Auto', w: 'White', b: 'Black'};
+            const r3 = row(shown('think') && btn('Think time: ' + THINK_NAMES[settings.think], false, () => { save('think', (settings.think + 1) % 3); changed(); }),
+                shown('side') && btn('My piece: ' + sideName[settings.side], false, () => { save('side', settings.side === 'auto' ? 'w' : settings.side === 'w' ? 'b' : 'auto'); changed(); }));
+            if (r3) f.appendChild(r3);
+            if (shown('both')) f.appendChild(btn('Both sides: ' + (settings.both ? 'ON (show every turn)' : 'OFF (my turn only)'), settings.both, () => { save('both', !settings.both); changed(); }));
+            if (shown('auto')) {
+                f.appendChild(btn('Auto move: ' + (settings.automove ? 'ON (plays my moves)' : 'OFF'), settings.automove, () => {
+                    if (settings.automove) {
+                        save('automove', false);
+                        changed();
+                        return;
+                    }
+                    let yes = false, asked = false;
+                    try {
+                        yes = window.confirm(AUTO_NOTICE);
+                        asked = true;
+                    } catch (e) { /* this page does not allow dialogs */ }
+                    if (!asked) {                                              // no dialogs: show the notice and ask for a second tap
+                        if (autoArmed && Date.now() - autoArmed < 8000) {
+                            yes = true;
+                        } else {
+                            autoArmed = Date.now();
+                            api.setStatus(AUTO_NOTICE.replace('Turn Auto move on?', 'Tap "Auto move" again within 8 seconds to turn it on.'), null, true);
+                            return;
+                        }
+                    }
+                    autoArmed = 0;
+                    if (!yes) return;
+                    save('automove', true);
+                    changed();
+                }));
+            }
+            if (shown('howto')) {
+                f.appendChild(btn('How to use', howOpen, () => { howOpen = !howOpen; buildFeatures(); }));
+                if (howOpen) f.appendChild(el('div', 'how', HOW_TO));
+            }
+        }
+
+        api.setStatus = (text, move, warn) => {
+            const s = $('status');
+            s.textContent = '';
+            if (move) s.appendChild(el('div', 'move', move));
+            s.appendChild(el('div', warn ? 'warn' : '', text || ''));
+        };
+        api.refresh = () => {
+            $('body').style.display = settings.collapsed ? 'none' : 'flex';
+            buildFeatures();
+            const d = $('dbg');
+            d.style.display = settings.hideDebug ? 'none' : 'block';
+            d.textContent = api.debugLines.join('\n');
+        };
+        api.setDebug = (lines) => {
+            api.debugLines = lines;
+            const d = $('dbg');
+            if (!settings.hideDebug) d.textContent = lines.join('\n');
+        };
+
+        function clampPos() {
+            const w = window.innerWidth, h = window.innerHeight;
+            const x = settings.x === null ? Math.max(0, w - 316) : settings.x;
+            host.style.left = Math.max(0, Math.min(w - 60, x)) + 'px';
+            host.style.top = Math.max(0, Math.min(h - 40, settings.y)) + 'px';
+        }
+        let drag = null;
+        const bar = $('drag');
+        bar.addEventListener('pointerdown', (e) => {
+            if (e.target.tagName === 'BUTTON') return;
+            drag = {dx: e.clientX - host.offsetLeft, dy: e.clientY - host.offsetTop};
+            bar.setPointerCapture(e.pointerId);
+        });
+        bar.addEventListener('pointermove', (e) => {
+            if (!drag) return;
+            host.style.left = e.clientX - drag.dx + 'px';
+            host.style.top = e.clientY - drag.dy + 'px';
+        });
+        bar.addEventListener('pointerup', () => {
+            if (!drag) return;
+            drag = null;
+            save('x', host.offsetLeft);
+            save('y', host.offsetTop);
+            clampPos();
+        });
+        $('min').addEventListener('click', () => { save('collapsed', !settings.collapsed); api.refresh(); });
+        let pressTimer = 0, longPressed = false;
+        const gear = $('gear');
+        gear.addEventListener('pointerdown', () => {
+            longPressed = false;
+            pressTimer = setTimeout(() => { longPressed = true; choosing = true; if (settings.collapsed) save('collapsed', false); api.refresh(); }, 600);
+        });
+        const cancelPress = () => clearTimeout(pressTimer);
+        gear.addEventListener('pointerup', cancelPress);
+        gear.addEventListener('pointerleave', cancelPress);
+        gear.addEventListener('click', () => {
+            if (longPressed) return;
+            choosing = false;
+            save('features', !settings.features);
+            api.refresh();
+        });
+        $('close').addEventListener('click', () => {
+            let ok = true;
+            try { ok = window.confirm('Close Chess Helper on this page? (It comes back when you reload the page.)'); } catch (e) { /* no dialogs here */ }
+            if (!ok) return;
+            host.remove();
+            api.onClose();
+        });
+        window.addEventListener('resize', clampPos);
+        api.mount = () => {
+            if (!host.isConnected) document.documentElement.appendChild(host);
+            clampPos();
+            api.refresh();
+        };
+        return api;
+    })();
+
+
+    // ====================================================================== the main loop
+    const tracker = new PositionTracker();
+    const meter = new Meter();
+    const seen = new Map();                                   // position -> how often it was seen (for "Avoid draws")
+    const S = {
+        job: 0, stableSig: '', stableCount: 0, actedSig: '', lastPos: '', mounted: false, closed: false, lastRd: null, lostSince: 0,
+        everFound: false, expectBoard: null, expectAcc: null, mine: 'w', turn: null, guessed: false, trail: [], thinking: false, thinkMsg: ''
+    };
+    const sideName = (c) => (c === 'w' ? 'White' : 'Black');
+
+    function debugLines() {
+        const rd = S.lastRd;
+        const out = [];
+        out.push('Reader: ' + (rd ? rd.kind + ', board at the bottom: ' + sideName(rd.bottom) : 'no board') + ' · I am ' + sideName(S.mine) + ' · turn: ' + (S.turn ? sideName(S.turn) : '?') + (S.guessed ? ' (guessed)' : ''));
+        out.push(SF_NAME + ': ' + (Engines.sf.note || 'not started yet'));
+        out.push(PAT_NAME + ': ' + (Engines.pat.note || 'not started yet'));
+        out.push('Accuracy of my moves so far: ' + (meter.n ? meter.mean().toFixed(1) + ' % over ' + meter.n + ' moves' : 'no move yet') + ' (Human-Like keeps it at ' + ACC.LOW + '-' + ACC.HIGH + ' %)');
+        for (const t of S.trail) out.push('! ' + t);
+        return out;
+    }
+
+    function updateDebug() {
+        panel.setDebug(debugLines());
+        if (S.thinking) {
+            const n = Engines.sf.state === 'loading' ? Engines.sf.note : (Engines.pat.state === 'loading' ? Engines.pat.note : '');
+            panel.setStatus(S.thinkMsg + (n ? '\n' + n : ''));
+        }
+    }
+    Engines.onChange = updateDebug;
+
+    function say(text, move, warn) {
+        S.thinking = false;
+        S.lastText = text;
+        S.lastMove = move;
+        panel.setStatus(text, move, warn);
+        updateDebug();
+    }
+    /** Adds a line about Auto move under the move that is already shown. */
+    function sayAuto(line, warn) {
+        if (S.lastText && S.lastText.indexOf(line) >= 0) return;
+        S.lastText = (S.lastText ? S.lastText + '\n' : '') + line;
+        panel.setStatus(S.lastText, S.lastMove, warn);
+    }
+    /** The "Auto move: played" line of a move that was played a moment ago (the new position is often shown before the check finishes). */
+    const autoNoteText = () => (S.autoNote && Date.now() - S.autoNote.t < 20000 ? '\n' + S.autoNote.text : '');
+
+    /**
+     * Auto move: after a suggestion for MY turn it waits a moment (a human-like random time when Human-Like is on), checks that the board is
+     * still the same, then plays the move and checks that the board really changed. One try for each position.
+     */
+    function maybeAutoMove(my, sig, ctx, res, mv, obs) {
+        if (!settings.automove || !settings.enabled || S.closed) return;
+        if (obs.turn !== S.mine) return;                                                       // never for the opponent's turn
+        if (S.guessed) {
+            sayAuto('Auto move waits: I am not sure whose turn it is. Set "My piece" to White or Black.', true);
+            return;
+        }
+        const key = sig + obs.turn;
+        if (S.autoKey === key) return;
+        S.autoKey = key;
+        const wait = settings.human ? 700 + Math.random() * 1500 : 150 + Math.random() * 250;
+        sayAuto('Auto move: playing in ' + (wait / 1000).toFixed(1) + ' s…');
+        setTimeout(async () => {
+            if (my !== S.job || S.closed || !settings.automove || !settings.enabled) return;
+            let rd = null;
+            try { rd = readBoard(); } catch (e) { rd = null; }
+            if (!rd || rd.board.join('') !== sig) {
+                sayAuto('Auto move stopped: the board changed.', true);
+                return;
+            }
+            const promo = res.move.length > 4 ? res.move[4] : '';
+            const expected = applyUci(ctx.board, res.move);
+            S.autoBusy = true;
+            let r;
+            try {
+                r = await automove.play(rd, mv.from, mv.to, promo, expected, panel.host);
+            } catch (e) {
+                r = {ok: false, reason: 'Auto move failed: ' + errText(e)};
+            }
+            S.autoBusy = false;
+            if (S.closed) return;
+            if (r.ok) {
+                // the page usually showed the new position already ("Waiting for the opponent"): the line is added under that text
+                const line = 'Auto move: played (' + r.how + ').';
+                S.autoNote = {t: Date.now(), text: line};
+                const cur = S.lastRd;
+                if (my === S.job || (cur && cur.board.join('') === expected.join(''))) sayAuto(line);
+            } else if (my === S.job) {
+                sayAuto('Auto move: ' + r.reason, true);
+            }
+        }, wait);
+    }
+
+    function analyze(rd, obs) {
+        const my = ++S.job;
+        S.autoNote = null;
+        S.thinking = true;
+        S.thinkMsg = 'Thinking…';
+        panel.setStatus(S.thinkMsg);
+        const ctx = {
+            fen: obs.fen, board: rd.board.slice(), turn: obs.turn, seen, meter,
+            opts: {think: settings.think, elo: eloNumber(), human: settings.human, aggressive: settings.aggressive, fastMate: settings.fastMate, avoidDraws: settings.avoidDraws}
+        };
+        const sig = rd.board.join('');
+        decide(ctx).then((res) => {
+            if (my !== S.job || S.closed) return;
+            S.trail = res.trail || [];
+            const mv = parseUci(res.move);
+            const pc = mv ? ctx.board[mv.from] : '.';
+            if (!mv || pc === '.' || colorOf(pc) !== obs.turn) {
+                say('The engine answered with a move that does not fit the board (' + res.move + '). The page may have changed; trying again on the next move.', null, true);
+                return;
+            }
+            const cur = S.lastRd;
+            if (cur && cur.board.join('') === sig) overlay.show(cur.el, cur.flipped, mv.from, mv.to);
+            S.expectBoard = applyUci(ctx.board, res.move);
+            S.expectAcc = res.accuracy;
+            const evalLine = evalText(res.cp, res.mate, obs.turn);
+            say([res.note, evalLine, res.engine ? 'Engine: ' + res.engine : ''].filter(Boolean).join('\n') + (S.guessed ? '\n(Whose turn it is was guessed.)' : ''), describeMove(ctx.board, mv));
+            maybeAutoMove(my, sig, ctx, res, mv, obs);
+        }).catch((e) => {
+            if (my !== S.job || S.closed) return;
+            say('No answer: ' + errText(e), null, true);
+        });
+    }
+
+    function onPosition(rd, fresh) {
+        overlay.clear();
+        S.job++;
+        const obs = tracker.observe(rd.board, rd.last, rd.bottom);
+        S.mine = settings.side === 'auto' ? rd.bottom : settings.side;
+        if (!obs) {
+            S.turn = null;
+            say('Waiting: the position on the page does not look like a real position (a piece may be in the air).', null, true);
+            return;
+        }
+        S.turn = obs.turn;
+        S.guessed = obs.turnGuessed;
+        const key = rd.board.join('') + obs.turn;
+        if (fresh) {
+            if (sameBoard(rd.board, START_BOARD)) {                    // a new game
+                meter.reset();
+                seen.clear();
+                S.expectBoard = null;
+            }
+            if (S.expectBoard && sameBoard(S.expectBoard, rd.board) && S.expectAcc !== null && S.expectAcc !== undefined) meter.add(S.expectAcc);
+            S.expectBoard = null;
+            if (S.lastPos !== key) seen.set(key, (seen.get(key) || 0) + 1);
+            S.lastPos = key;
+        }
+        if (!settings.enabled) {
+            say('The helper is OFF.');
+            return;
+        }
+        if (!settings.both && obs.turn !== S.mine) {
+            say('Waiting for the opponent…\nYou play ' + sideName(S.mine) + ', it is ' + sideName(obs.turn) + "'s turn." + (obs.turnGuessed ? '\n(Whose turn it is was guessed. If that is wrong, set "My piece".)' : '') + autoNoteText());
+            return;
+        }
+        analyze(rd, obs);
+    }
+
+    function tick() {
+        if (S.closed) return;
+        S.polls = (S.polls || 0) + 1;
+        let delayMs = S.everFound ? 150 : Math.min(8000, 1500 + S.polls * 400);          // a page without a board is looked at less and less often
+        try {
+            if (document.hidden) {
+                delayMs = 1000;
+            } else {
+                const rd = readBoard();
+                if (!rd) {
+                    if (S.everFound) {
+                        if (!S.lostSince) S.lostSince = Date.now();
+                        if (Date.now() - S.lostSince > 1500 && overlay.shown()) overlay.clear();
+                        if (Date.now() - S.lostSince > 6000) {
+                            if (!S.notFoundShown) {
+                                S.notFoundShown = true;
+                                S.job++;
+                                say('The board is not visible on this page right now.');
+                            }
+                            delayMs = 600;
+                        }
+                    }
+                } else {
+                    S.lostSince = 0;
+                    S.notFoundShown = false;
+                    if (!S.mounted && !boardIsSane(rd.board)) {                   // something that only looks like a board (an advert, a picture): stay hidden
+                        setTimeout(tick, 3000);
+                        return;
+                    }
+                    if (!S.mounted) {
+                        S.mounted = true;
+                        S.everFound = true;
+                        panel.mount();
+                        panel.setStatus('Board found. Starting the engine…');
+                        Engines.get(settings.aggressive ? 'pat' : 'sf').catch(() => {});
+                    }
+                    S.lastRd = rd;
+                    const sig = rd.board.join('') + (rd.flipped ? 'f' : 'n');
+                    if (sig !== S.stableSig) {
+                        S.stableSig = sig;
+                        S.stableCount = 1;
+                    } else {
+                        S.stableCount++;
+                    }
+                    if (S.stableCount >= 2 && sig !== S.actedSig) {
+                        const fresh = !S.forceAgain;
+                        S.forceAgain = false;
+                        S.actedSig = sig;
+                        onPosition(rd, fresh);
+                    }
+                }
+            }
+        } catch (e) {
+            panel.setStatus('A small error in the helper: ' + errText(e), null, true);
+        }
+        setTimeout(tick, delayMs);
+    }
+
+    panel.onChange = () => {                                         // a setting changed: look at the position again with the new setting
+        S.actedSig = '';
+        S.forceAgain = true;
+        if (!settings.enabled) overlay.clear();
+        if (settings.aggressive) Engines.get('pat').catch(() => {});
+        updateDebug();
+    };
+    panel.onClose = () => {
+        S.closed = true;
+        S.job++;
+        overlay.clear();
+        overlay.host.remove();
+        for (const k of ['sf', 'pat']) if (Engines[k].engine) Engines[k].engine.terminate();
+    };
+
+    try {
+        if (window.__chessHelperDebug && typeof window.__chessHelperDebug === 'object') window.__chessHelperDebug.readBoard = readBoard;      // for the tests
+    } catch (e) { /* not available */ }
+
+    if (window.top !== window.self) {                                // inside a frame: only act when this frame holds a chess board
+        setTimeout(tick, 2500);
+    } else {
+        setTimeout(tick, 1200);
+    }
+})();

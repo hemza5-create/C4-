@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Chess Helper</string>
+    <string name="nav_board">Board</string>
+    <string name="nav_web">Web Helper</string>
+    <string name="nav_controls">Controls</string>
+    <string name="fair_play_title">Enable Auto Move?</string>
+    <string name="fair_play_notice">Auto Move automatically plays the suggested move on the practice board on your turn.\n\nFair play reminder: use chess engines only for analysis, puzzles, practice, and games against the computer. Engine assistance in live games against other people violates chess site rules.</string>
+    <string name="how_to_use_guide" formatted="false">• Board Mode: Tap pieces to play or analyze any position. Toggle Play vs Computer or Analyze Both Sides, load tactical puzzles, or paste a FEN.\n\n• Web Helper: Open any HTML/SVG chess website (such as lichess.org/analysis or chess.com/analysis). The helper reads the board directly and draws blue highlight boxes and a directional arrow.\n\n• Engine Modes: Choose Normal (balanced classical engine) or Aggressive (attacking style that looks for king-zone pressure and checks verified safe).\n\n• Human-Like Mode: Plays natural moves calibrated to your Elo and steers overall game accuracy smoothly within the 70–85% band.\n\n• Type Your Elo: Calibrates noise and slip frequency from 100 to 3000 Elo (leave empty for full engine strength).\n\n• Fast Checkmate 100%: Prioritizes the fastest forced mate whenever available.\n\n• Avoid Draws: Sidesteps threefold repetitions when you have a clear advantage.\n\n• Gear Icon: Tap to hide/show quick buttons; long-press to customize which buttons appear.</string>
+</resources>
