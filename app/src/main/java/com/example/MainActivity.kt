@@ -5,11 +5,13 @@ import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -41,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -54,10 +57,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.AppLanguage
 import com.example.ui.ChessHelperViewModel
 import java.util.Locale
+import com.example.ui.components.AnimatedMadarBackground
 import com.example.ui.components.AutoMoveFairPlayDialog
 import com.example.ui.screens.BoardScreen
 import com.example.ui.screens.ControlsScreen
 import com.example.ui.screens.WebHelperScreen
+import com.example.ui.theme.AppSurfaceElevatedAlpha
 import com.example.ui.theme.ChessHelperTheme
 import com.example.ui.theme.InkPrimary
 import com.example.ui.theme.InkSecondary
@@ -87,6 +92,7 @@ private class LocalizedActivityContext(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -137,55 +143,62 @@ private fun ChessHelperApp(
         LocalLayoutDirection provides if (isArabic) LayoutDirection.Rtl else LayoutDirection.Ltr
     ) {
         ChessHelperTheme(isArabic = isArabic) {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 680.dp
-
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = SlateVoid,
-            contentWindowInsets = WindowInsets.safeDrawing,
-            bottomBar = {
-                if (!useRail) {
-                    NavigationBar(
-                        containerColor = SlateObsidian,
-                        contentColor = InkPrimary
-                    ) {
-                        AppDestination.entries.forEach { dest ->
-                            val selected = currentTab == dest
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { currentTab = dest },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = stringResource(dest.labelRes)
-                                    )
-                                },
-                                label = { Text(stringResource(dest.labelRes)) },
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = TacticalBlueLight,
-                                    selectedTextColor = TacticalBlueLight,
-                                    indicatorColor = TacticalBlueDim,
-                                    unselectedIconColor = InkSecondary,
-                                    unselectedTextColor = InkSecondary
-                                ),
-                                modifier = Modifier.testTag("nav_${dest.route}")
-                            )
-                        }
-                    }
-                }
-            }
-        ) { innerPadding ->
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding)
+                    .background(SlateVoid)
             ) {
-                if (useRail) {
-                    NavigationRail(
-                        containerColor = SlateObsidian,
-                        contentColor = InkPrimary
-                    ) {
+                AnimatedMadarBackground(modifier = Modifier.fillMaxSize())
+
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val useRail = maxWidth >= 680.dp
+
+                    Scaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        containerColor = Color.Transparent,
+                        contentWindowInsets = WindowInsets.safeDrawing,
+                        bottomBar = {
+                            if (!useRail) {
+                                NavigationBar(
+                                    containerColor = SlateObsidian.copy(alpha = AppSurfaceElevatedAlpha),
+                                    contentColor = InkPrimary
+                                ) {
+                                    AppDestination.entries.forEach { dest ->
+                                        val selected = currentTab == dest
+                                        NavigationBarItem(
+                                            selected = selected,
+                                            onClick = { currentTab = dest },
+                                            icon = {
+                                                Icon(
+                                                    imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                                    contentDescription = stringResource(dest.labelRes)
+                                                )
+                                            },
+                                            label = { Text(stringResource(dest.labelRes)) },
+                                            colors = NavigationBarItemDefaults.colors(
+                                                selectedIconColor = TacticalBlueLight,
+                                                selectedTextColor = TacticalBlueLight,
+                                                indicatorColor = TacticalBlueDim,
+                                                unselectedIconColor = InkSecondary,
+                                                unselectedTextColor = InkSecondary
+                                            ),
+                                            modifier = Modifier.testTag("nav_${dest.route}")
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    ) { innerPadding ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                        ) {
+                            if (useRail) {
+                                NavigationRail(
+                                    containerColor = SlateObsidian.copy(alpha = AppSurfaceElevatedAlpha),
+                                    contentColor = InkPrimary
+                                ) {
                         AppDestination.entries.forEach { dest ->
                             val selected = currentTab == dest
                             NavigationRailItem(
@@ -227,7 +240,7 @@ private fun ChessHelperApp(
                             onReset = viewModel::resetBoard,
                             onLoadPreset = viewModel::loadPreset,
                             onLoadFen = viewModel::loadFen,
-                            onCycleBoardTheme = viewModel::cycleBoardTheme,
+                            onSelectBoardTheme = viewModel::setBoardTheme,
                             onTogglePlayVsCpu = viewModel::togglePlayVsComputer,
                             onToggleEnabled = viewModel::toggleEnabled,
                             onToggleAggressive = viewModel::toggleAggressive,
@@ -271,6 +284,7 @@ private fun ChessHelperApp(
                             boardState = boardState,
                             isArabic = isArabic,
                             onSelectLanguage = viewModel::setLanguage,
+                            onSelectBoardTheme = viewModel::setBoardTheme,
                             onToggleEnabled = viewModel::toggleEnabled,
                             onToggleAggressive = viewModel::toggleAggressive,
                             onToggleFastMate = viewModel::toggleFastMate,
@@ -290,6 +304,7 @@ private fun ChessHelperApp(
                 }
             }
         }
+                }
             }
 
             if (showAutoDialog) {

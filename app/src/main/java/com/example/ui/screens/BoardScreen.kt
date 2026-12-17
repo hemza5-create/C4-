@@ -53,6 +53,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -61,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.chess.BoardTheme
 import com.example.chess.ChessCore
 import com.example.chess.MoveKind
 import com.example.chess.PresetPosition
@@ -68,12 +72,16 @@ import com.example.chess.PresetPositions
 import com.example.data.HelperFeatureKey
 import com.example.data.HelperSettings
 import com.example.ui.BoardUiState
+import com.example.ui.components.BoardAppearanceSheetContent
 import com.example.ui.components.ChessPieceCanvas
 import com.example.ui.components.EvaluationBar
 import com.example.ui.components.HelperControlPanel
 import com.example.ui.components.InteractiveChessBoard
 import com.example.ui.theme.AggressiveAmber
 import com.example.ui.theme.AggressiveContainer
+import com.example.ui.theme.AppSurfaceAlpha
+import com.example.ui.theme.AppSurfaceElevatedAlpha
+import com.example.ui.theme.AppSurfaceSubtleAlpha
 import com.example.ui.theme.CheckmateContainer
 import com.example.ui.theme.CheckmateRed
 import com.example.ui.theme.EmeraldAccent
@@ -107,7 +115,7 @@ fun BoardScreen(
     onReset: () -> Unit,
     onLoadPreset: (PresetPosition) -> Unit,
     onLoadFen: (String) -> Boolean,
-    onCycleBoardTheme: () -> Unit,
+    onSelectBoardTheme: (BoardTheme) -> Unit,
     onTogglePlayVsCpu: () -> Unit,
     onToggleEnabled: () -> Unit,
     onToggleAggressive: () -> Unit,
@@ -125,11 +133,10 @@ fun BoardScreen(
     modifier: Modifier = Modifier
 ) {
     var showPresetsSheet by remember { mutableStateOf(false) }
+    var showAppearanceSheet by remember { mutableStateOf(false) }
 
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(SlateVoid),
+        modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter
     ) {
         LazyColumn(
@@ -147,9 +154,14 @@ fun BoardScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        val headerShadow = Shadow(
+                            color = Color.Black.copy(alpha = 0.85f),
+                            offset = Offset(0f, 1.5f),
+                            blurRadius = 6f
+                        )
                         Text(
                             text = stringResource(R.string.board_title),
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.headlineSmall.copy(shadow = headerShadow),
                             color = InkPrimary
                         )
                         val modeSubtitle = buildString {
@@ -168,8 +180,8 @@ fun BoardScreen(
                         }
                         Text(
                             text = modeSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = InkSecondary,
+                            style = MaterialTheme.typography.bodySmall.copy(shadow = headerShadow),
+                            color = InkPrimary.copy(alpha = 0.88f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -182,7 +194,7 @@ fun BoardScreen(
                         Surface(
                             onClick = onToggleLanguage,
                             shape = RoundedCornerShape(10.dp),
-                            color = SlateButton,
+                            color = SlateButton.copy(alpha = AppSurfaceElevatedAlpha),
                             modifier = Modifier.testTag("toggle_language_chip")
                         ) {
                             Row(
@@ -207,7 +219,11 @@ fun BoardScreen(
                         Surface(
                             onClick = onTogglePlayVsCpu,
                             shape = RoundedCornerShape(10.dp),
-                            color = if (settings.playVsComputer) EmeraldDeep else SlateButton,
+                            color = if (settings.playVsComputer) {
+                                EmeraldDeep.copy(alpha = 0.68f)
+                            } else {
+                                SlateButton.copy(alpha = AppSurfaceElevatedAlpha)
+                            },
                             modifier = Modifier.testTag("toggle_vs_cpu_chip")
                         ) {
                             Row(
@@ -232,9 +248,9 @@ fun BoardScreen(
                         }
 
                         FilledTonalIconButton(
-                            onClick = onCycleBoardTheme,
+                            onClick = { showAppearanceSheet = true },
                             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = SlateButton,
+                                containerColor = SlateButton.copy(alpha = AppSurfaceElevatedAlpha),
                                 contentColor = InkPrimary
                             ),
                             modifier = Modifier.testTag("cycle_board_theme_button")
@@ -342,10 +358,10 @@ fun BoardScreen(
                             items(boardState.history) { entry ->
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = SlateCard,
+                                    color = SlateCard.copy(alpha = AppSurfaceAlpha),
                                     modifier = Modifier.border(
                                         1.dp,
-                                        SlateOutline.copy(alpha = 0.5f),
+                                        SlateOutline.copy(alpha = 0.42f),
                                         RoundedCornerShape(8.dp)
                                     )
                                 ) {
@@ -439,7 +455,7 @@ fun BoardScreen(
     if (showPresetsSheet) {
         ModalBottomSheet(
             onDismissRequest = { showPresetsSheet = false },
-            containerColor = SlateCard
+            containerColor = SlateCard.copy(alpha = 0.80f)
         ) {
             PresetsAndFenSheet(
                 currentFen = boardState.position.toFen(),
@@ -452,6 +468,23 @@ fun BoardScreen(
                     val ok = onLoadFen(fen)
                     if (ok) showPresetsSheet = false
                     ok
+                }
+            )
+        }
+    }
+
+    // Board Appearance & Color Palette Bottom Sheet
+    if (showAppearanceSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showAppearanceSheet = false },
+            containerColor = SlateCard.copy(alpha = 0.80f)
+        ) {
+            BoardAppearanceSheetContent(
+                selectedTheme = settings.boardTheme,
+                isArabic = isArabic,
+                onSelectTheme = { theme ->
+                    onSelectBoardTheme(theme)
+                    showAppearanceSheet = false
                 }
             )
         }
@@ -474,10 +507,10 @@ private fun RecommendationBanner(
 
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = SlateCard,
+        color = SlateCard.copy(alpha = AppSurfaceAlpha),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, SlateOutline, RoundedCornerShape(14.dp))
+            .border(1.dp, SlateOutline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
     ) {
         Row(
             modifier = Modifier
@@ -554,10 +587,10 @@ private fun CandidateLinesCard(
 ) {
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = SlateObsidian,
+        color = SlateObsidian.copy(alpha = AppSurfaceAlpha),
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, SlateOutline.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+            .border(1.dp, SlateOutline.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
     ) {
         Column(
             modifier = Modifier.padding(10.dp),
@@ -584,7 +617,10 @@ private fun CandidateLinesCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (isChosen) TacticalBlueDim else SlateCard.copy(alpha = 0.6f))
+                                .background(
+                                    if (isChosen) TacticalBlueDim.copy(alpha = 0.48f)
+                                    else SlateCard.copy(alpha = AppSurfaceSubtleAlpha)
+                                )
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -629,9 +665,9 @@ private fun ToolbarChipButton(
         enabled = enabled,
         shape = RoundedCornerShape(10.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = SlateButton,
+            containerColor = SlateButton.copy(alpha = AppSurfaceElevatedAlpha),
             contentColor = InkPrimary,
-            disabledContainerColor = SlateObsidian,
+            disabledContainerColor = SlateObsidian.copy(alpha = AppSurfaceSubtleAlpha),
             disabledContentColor = InkMuted
         ),
         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),

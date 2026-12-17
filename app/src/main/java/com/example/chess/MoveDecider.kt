@@ -39,16 +39,23 @@ enum class SideChoice(val code: String, val labelEn: String, val labelAr: String
     }
 }
 
-enum class BoardTheme(val id: String, val label: String) {
-    SLATE("slate", "Slate"),
-    EMERALD("emerald", "Tournament"),
-    WALNUT("walnut", "Walnut");
+enum class BoardTheme(
+    val id: String,
+    val labelEn: String,
+    val labelAr: String
+) {
+    SLATE("slate", "Classic Slate", "أردوازي كلاسيكي"),
+    EMERALD("emerald", "Tournament", "أخضر البطولات"),
+    WALNUT("walnut", "Warm Walnut", "خشب الجوز"),
+    OCEAN("ocean", "Deep Ocean", "أزرق المحيط"),
+    ROYAL("royal", "Royal Amethyst", "بنفسجي ملكي"),
+    ROSEWOOD("rosewood", "Rosewood", "خشب الورد"),
+    COSMIC("cosmic", "AI Madar Space", "مدار الفضاء"),
+    OBSIDIAN("obsidian", "Midnight Sand", "رمال الليل");
 
-    fun next(): BoardTheme = when (this) {
-        SLATE -> EMERALD
-        EMERALD -> WALNUT
-        WALNUT -> SLATE
-    }
+    fun label(isArabic: Boolean = false): String = if (isArabic) labelAr else labelEn
+
+    fun next(): BoardTheme = entries[(ordinal + 1) % entries.size]
 
     companion object {
         fun fromId(id: String): BoardTheme = entries.firstOrNull { it.id == id } ?: SLATE

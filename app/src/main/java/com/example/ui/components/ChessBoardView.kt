@@ -42,11 +42,22 @@ import androidx.compose.ui.unit.sp
 import com.example.chess.BoardTheme
 import com.example.chess.ChessCore
 import com.example.chess.HumanLikeEngine
+import com.example.ui.theme.AppSurfaceAlpha
 import com.example.ui.theme.BoardDarkClassic
+import com.example.ui.theme.BoardDarkCosmic
 import com.example.ui.theme.BoardDarkEmerald
+import com.example.ui.theme.BoardDarkObsidian
+import com.example.ui.theme.BoardDarkOcean
+import com.example.ui.theme.BoardDarkRosewood
+import com.example.ui.theme.BoardDarkRoyal
 import com.example.ui.theme.BoardDarkWalnut
 import com.example.ui.theme.BoardLightClassic
+import com.example.ui.theme.BoardLightCosmic
 import com.example.ui.theme.BoardLightEmerald
+import com.example.ui.theme.BoardLightObsidian
+import com.example.ui.theme.BoardLightOcean
+import com.example.ui.theme.BoardLightRosewood
+import com.example.ui.theme.BoardLightRoyal
 import com.example.ui.theme.BoardLightWalnut
 import com.example.ui.theme.CheckHighlight
 import com.example.ui.theme.InkPrimary
@@ -61,6 +72,17 @@ import com.example.ui.theme.TacticalBlueDim
 import kotlin.math.abs
 import kotlin.math.hypot
 
+fun BoardTheme.squareColors(): Pair<Color, Color> = when (this) {
+    BoardTheme.SLATE -> BoardLightClassic to BoardDarkClassic
+    BoardTheme.EMERALD -> BoardLightEmerald to BoardDarkEmerald
+    BoardTheme.WALNUT -> BoardLightWalnut to BoardDarkWalnut
+    BoardTheme.OCEAN -> BoardLightOcean to BoardDarkOcean
+    BoardTheme.ROYAL -> BoardLightRoyal to BoardDarkRoyal
+    BoardTheme.ROSEWOOD -> BoardLightRosewood to BoardDarkRosewood
+    BoardTheme.COSMIC -> BoardLightCosmic to BoardDarkCosmic
+    BoardTheme.OBSIDIAN -> BoardLightObsidian to BoardDarkObsidian
+}
+
 @Composable
 fun InteractiveChessBoard(
     position: ChessCore.ChessPosition,
@@ -73,11 +95,7 @@ fun InteractiveChessBoard(
     onSquareTap: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val (lightSq, darkSq) = when (boardTheme) {
-        BoardTheme.SLATE -> BoardLightClassic to BoardDarkClassic
-        BoardTheme.EMERALD -> BoardLightEmerald to BoardDarkEmerald
-        BoardTheme.WALNUT -> BoardLightWalnut to BoardDarkWalnut
-    }
+    val (lightSq, darkSq) = boardTheme.squareColors()
 
     val checkedKingSq = if (ChessCore.kingAttacked(position.board, position.turn)) {
         val kChar = if (position.turn == 'w') 'K' else 'k'
@@ -90,7 +108,7 @@ fun InteractiveChessBoard(
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(14.dp))
-                .border(1.5.dp, SlateOutline, RoundedCornerShape(14.dp))
+                .border(1.5.dp, SlateOutline.copy(alpha = AppSurfaceAlpha), RoundedCornerShape(14.dp))
                 .testTag("chess_board")
         ) {
             val squareSize = maxWidth / 8f
@@ -101,7 +119,8 @@ fun InteractiveChessBoard(
                     for (col in 0 until 8) {
                         val sq = if (flipped) (7 - row) * 8 + (7 - col) else row * 8 + col
                         val isLight = (ChessCore.fileOf(sq) + ChessCore.rankOf(sq)) % 2 != 0
-                        val baseColor = if (isLight) lightSq else darkSq
+                        val baseColor = (if (isLight) lightSq else darkSq).copy(alpha = AppSurfaceAlpha)
+                        val coordColor = (if (isLight) darkSq else lightSq).copy(alpha = 0.92f)
                         val piece = position.board[sq]
                         val isSelected = sq == selectedSquare
                         val isLast = lastMove != null && (sq == lastMove.first || sq == lastMove.second)
@@ -135,7 +154,7 @@ fun InteractiveChessBoard(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isLight) darkSq else lightSq,
+                                    color = coordColor,
                                     modifier = Modifier
                                         .align(Alignment.TopStart)
                                         .padding(start = 2.dp, top = 1.dp)
@@ -148,7 +167,7 @@ fun InteractiveChessBoard(
                                     fontFamily = JetBrainsMonoFontFamily,
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isLight) darkSq else lightSq,
+                                    color = coordColor,
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
                                         .padding(end = 2.dp, bottom = 1.dp)
@@ -287,14 +306,14 @@ fun EvaluationBar(
                 .fillMaxWidth()
                 .height(22.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF1E2430))
-                .border(1.dp, SlateOutline, RoundedCornerShape(8.dp))
+                .background(SlateObsidian.copy(alpha = AppSurfaceAlpha))
+                .border(1.dp, SlateOutline.copy(alpha = 0.48f), RoundedCornerShape(8.dp))
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(animatedFill)
-                    .background(Color(0xFFE8EDF5))
+                    .background(Color(0xFFE8EDF5).copy(alpha = 0.72f))
             )
             Text(
                 text = label,

@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Chess Helper"
+rootProject.name = "AI Madar"
 
 include(":app")

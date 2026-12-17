@@ -109,4 +109,15 @@ class ChessCoreTest {
         assertTrue(!com.example.data.AppLanguage.ENGLISH.resolveIsArabic(arLocale))
         assertTrue(com.example.data.AppLanguage.SYSTEM.resolveIsArabic(arLocale))
     }
+
+    @Test
+    fun boardThemeEntriesAndLabelsWork() {
+        val themes = com.example.chess.BoardTheme.entries
+        assertEquals(8, themes.size)
+        themes.forEach { theme ->
+            assertEquals(theme, com.example.chess.BoardTheme.fromId(theme.id))
+            assertTrue(theme.label(isArabic = false).isNotBlank())
+            assertTrue(theme.label(isArabic = true).isNotBlank())
+        }
+    }
 }

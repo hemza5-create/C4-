@@ -1,5 +1,5 @@
 {
-  "name": "Chess Helper",
+  "name": "AI Madar",
   "description": "Tactical chess analysis board and web board helper with classical and aggressive engine modes, Human-Like 70-85% accuracy steering, Elo calibration, and move arrow overlays.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

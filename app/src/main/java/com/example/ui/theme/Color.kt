@@ -3,6 +3,10 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // Tactical Grandmaster Dark Palette
+const val AppSurfaceAlpha = 0.36f
+const val AppSurfaceElevatedAlpha = 0.44f
+const val AppSurfaceSubtleAlpha = 0.28f
+
 val SlateVoid = Color(0xFF0C1017)
 val SlateObsidian = Color(0xFF11151C)
 val SlatePanel = Color(0xFF1A202C)
@@ -35,6 +39,16 @@ val BoardLightEmerald = Color(0xFFECECD4)
 val BoardDarkEmerald = Color(0xFF6B8E5C)
 val BoardLightWalnut = Color(0xFFF0D9B5)
 val BoardDarkWalnut = Color(0xFFB58863)
+val BoardLightOcean = Color(0xFFDEE6EE)
+val BoardDarkOcean = Color(0xFF4A759E)
+val BoardLightRoyal = Color(0xFFEFE9F7)
+val BoardDarkRoyal = Color(0xFF7B5BA3)
+val BoardLightRosewood = Color(0xFFF4E4E2)
+val BoardDarkRosewood = Color(0xFFA2524D)
+val BoardLightCosmic = Color(0xFFDCE4F2)
+val BoardDarkCosmic = Color(0xFF2D3E5E)
+val BoardLightObsidian = Color(0xFFE4D9C8)
+val BoardDarkObsidian = Color(0xFF564B41)
 
 val LastMoveHighlight = Color(0x66FACC15)
 val SelectedSquareHighlight = Color(0x7722C55E)

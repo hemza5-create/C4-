@@ -70,6 +70,8 @@ import com.example.data.HelperSettings
 import com.example.ui.WebHelperUiState
 import com.example.ui.components.HelperControlPanel
 import com.example.ui.theme.AggressiveAmber
+import com.example.ui.theme.AppSurfaceAlpha
+import com.example.ui.theme.AppSurfaceElevatedAlpha
 import com.example.ui.theme.EmeraldAccent
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.InkPrimary
@@ -199,15 +201,13 @@ fun WebHelperScreen(
     }
 
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(SlateVoid)
+        modifier = modifier.fillMaxSize()
     ) {
         // Browser URL Bar + Navigation Controls
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(SlateObsidian)
+                .background(SlateObsidian.copy(alpha = AppSurfaceElevatedAlpha))
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -248,9 +248,9 @@ fun WebHelperScreen(
                     textStyle = MaterialTheme.typography.bodySmall.copy(color = InkPrimary),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = TacticalBlue,
-                        unfocusedBorderColor = SlateOutline,
-                        focusedContainerColor = SlateCard,
-                        unfocusedContainerColor = SlateCard
+                        unfocusedBorderColor = SlateOutline.copy(alpha = 0.5f),
+                        focusedContainerColor = SlateCard.copy(alpha = AppSurfaceAlpha),
+                        unfocusedContainerColor = SlateCard.copy(alpha = AppSurfaceAlpha)
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
@@ -281,7 +281,7 @@ fun WebHelperScreen(
                     Surface(
                         onClick = { navigateTo(site.url) },
                         shape = RoundedCornerShape(8.dp),
-                        color = if (active) TacticalBlue else SlateButton,
+                        color = if (active) TacticalBlue.copy(alpha = 0.72f) else SlateButton.copy(alpha = AppSurfaceElevatedAlpha),
                         modifier = Modifier.testTag("quick_site_${site.id}")
                     ) {
                         Text(
@@ -316,7 +316,7 @@ fun WebHelperScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(SlateVoid)
+                        .background(SlateVoid.copy(alpha = 0.34f))
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
@@ -444,8 +444,8 @@ fun WebHelperScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 300.dp)
-                .background(SlateObsidian)
-                .border(1.dp, SlateOutline.copy(alpha = 0.5f))
+                .background(SlateObsidian.copy(alpha = AppSurfaceElevatedAlpha))
+                .border(1.dp, SlateOutline.copy(alpha = 0.42f))
                 .padding(horizontal = 10.dp, vertical = 8.dp)
                 .verticalScroll(rememberScrollState())
         ) {

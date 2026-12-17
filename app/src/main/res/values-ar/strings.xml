@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">مساعد الشطرنج</string>
+    <string name="app_name">AI Madar</string>
     <string name="nav_board">الرقعة</string>
     <string name="nav_web">متصفح الشطرنج</string>
     <string name="nav_controls">الإعدادات</string>
@@ -30,7 +30,7 @@
     <string name="apply_fen_button">تطبيق وضعية FEN</string>
 
     <!-- Helper Panel -->
-    <string name="helper_title">♞ مساعد الشطرنج</string>
+    <string name="helper_title">♞ AI Madar • مساعد الشطرنج</string>
     <string name="analyzing_candidates">جارٍ تحليل النقلات المرشحة…</string>
     <string name="customize_buttons_prompt">اختر الأزرار التي تريد إظهارها:</string>
     <string name="state_shown">ظاهر</string>
@@ -91,6 +91,12 @@
     <string name="language_system">تلقائي</string>
     <string name="language_english">English</string>
     <string name="language_arabic">العربية</string>
+    <string name="board_appearance_title">مظهر وألوان الرقعة</string>
+    <string name="board_appearance_subtitle">اختر تشكيلة الألوان المفضلة لرقعة الشطرنج</string>
+    <string name="battery_unrestricted_title">استمرارية حركة الخلفية</string>
+    <string name="battery_unrestricted_active">بلا قيود — تعمل الخلفية باستمرار متجاوزةً توفير البطارية</string>
+    <string name="battery_unrestricted_restricted">الحركة المستمرة مفعّلة — اضغط لإعفاء التطبيق أيضاً من قيود بطارية النظام</string>
+    <string name="battery_open_settings">إعدادات البطارية</string>
 
     <!-- Guide -->
     <string name="how_to_use_guide" formatted="false">• وضع الرقعة: اضغط على القطع للعب أو تحليل أي وضعية. يمكنك تفعيل اللعب ضد الكمبيوتر أو تحليل كلا الطرفين، أو تحميل ألغاز تكتيكية أو نص FEN.\n\n• متصفح الشطرنج: افتح أي موقع شطرنج (مثل lichess.org أو chess.com للتحليل)، وسيقرأ المساعد الرقعة ويرسم المربعات الزرقاء والسهم مباشرة.\n\n• أوضاع المحرك: اختر الكلاسيكي (متوازن) أو الهجومي (يبحث عن الهجوم والكشات الآمنة التي يؤكد المحرك الكلاسيكي سلامتها).\n\n• الأسلوب البشري: يختار نقلات طبيعية تناسب تقييم Elo الخاص بك ويحافظ على دقة المباراة بين 70% و85%.\n\n• تقييم Elo: يعاير نسبة الأخطاء من 100 إلى 3000 (اتركه فارغاً لأقصى قوة).\n\n• كش مات سريع 100%: يمنح الأولوية لأسرع كش مات إجباري.\n\n• تجنب التعادل: يتجنب تكرار الموضع عندما تكون في موقف فائز.\n\n• زر الترس ⚙: اضغط لإظهار أو إخفاء الأزرار، واضغط مطولاً لاختيار الأزرار الظاهرة.</string>

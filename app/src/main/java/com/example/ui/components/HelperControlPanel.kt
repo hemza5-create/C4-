@@ -66,6 +66,9 @@ import com.example.data.HelperFeatureKey
 import com.example.data.HelperSettings
 import com.example.ui.theme.AggressiveAmber
 import com.example.ui.theme.AggressiveContainer
+import com.example.ui.theme.AppSurfaceAlpha
+import com.example.ui.theme.AppSurfaceElevatedAlpha
+import com.example.ui.theme.AppSurfaceSubtleAlpha
 import com.example.ui.theme.EmeraldAccent
 import com.example.ui.theme.EmeraldBright
 import com.example.ui.theme.EmeraldDeep
@@ -118,17 +121,17 @@ fun HelperControlPanel(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, SlateOutline, RoundedCornerShape(16.dp)),
+            .border(1.dp, SlateOutline.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
         shape = RoundedCornerShape(16.dp),
-        color = SlateCard,
-        tonalElevation = 4.dp
+        color = SlateCard.copy(alpha = AppSurfaceAlpha),
+        tonalElevation = 0.dp
     ) {
         Column {
             // Signature Obsidian Title Bar (mirrors the userscript's #11151C bar)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(SlateObsidian)
+                    .background(SlateObsidian.copy(alpha = AppSurfaceElevatedAlpha))
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -205,7 +208,7 @@ fun HelperControlPanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(SlateVoid.copy(alpha = 0.7f))
+                            .background(SlateVoid.copy(alpha = AppSurfaceSubtleAlpha))
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -259,8 +262,8 @@ fun HelperControlPanel(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(SlateObsidian)
-                                .border(1.dp, SlateOutline.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                                .background(SlateObsidian.copy(alpha = AppSurfaceElevatedAlpha))
+                                .border(1.dp, SlateOutline.copy(alpha = 0.42f), RoundedCornerShape(8.dp))
                                 .padding(8.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
@@ -434,9 +437,9 @@ fun HelperControlPanel(
                                 textStyle = MaterialTheme.typography.labelMedium.copy(color = InkPrimary),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedBorderColor = TacticalBlue,
-                                    unfocusedBorderColor = SlateOutline,
-                                    focusedContainerColor = SlateObsidian,
-                                    unfocusedContainerColor = SlateObsidian
+                                    unfocusedBorderColor = SlateOutline.copy(alpha = 0.5f),
+                                    focusedContainerColor = SlateObsidian.copy(alpha = AppSurfaceAlpha),
+                                    unfocusedContainerColor = SlateObsidian.copy(alpha = AppSurfaceAlpha)
                                 ),
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier
@@ -454,7 +457,7 @@ fun HelperControlPanel(
                                     Surface(
                                         onClick = { onEloChange(preset) },
                                         shape = RoundedCornerShape(8.dp),
-                                        color = if (isSelected) TacticalBlue else SlateButton
+                                        color = if (isSelected) TacticalBlue.copy(alpha = 0.72f) else SlateButton.copy(alpha = AppSurfaceElevatedAlpha)
                                     ) {
                                         Text(
                                             text = if (preset.isEmpty()) maxLabel else preset,
@@ -551,7 +554,7 @@ fun HelperControlPanel(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(SlateObsidian)
+                                        .background(SlateObsidian.copy(alpha = AppSurfaceElevatedAlpha))
                                         .padding(10.dp)
                                 )
                             }
@@ -578,7 +581,7 @@ fun HelperTogglePill(
         onClick = onClick,
         shape = RoundedCornerShape(10.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (active) activeBg else SlateButton,
+            containerColor = if (active) activeBg.copy(alpha = 0.66f) else SlateButton.copy(alpha = AppSurfaceElevatedAlpha),
             contentColor = if (active) activeInk else InkPrimary
         ),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
