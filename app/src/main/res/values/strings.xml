@@ -91,6 +91,7 @@
     <string name="language_system">Auto</string>
     <string name="language_english">English</string>
     <string name="language_arabic">العربية</string>
+    <string name="language_french">Français</string>
     <string name="board_appearance_title">Board Appearance</string>
     <string name="board_appearance_subtitle">Choose your preferred chessboard color palette</string>
     <string name="battery_unrestricted_title">Continuous Background Motion</string>
@@ -100,4 +101,44 @@
 
     <!-- Guide -->
     <string name="how_to_use_guide" formatted="false">• Board Mode: Tap pieces to play or analyze any position. Toggle Play vs Computer or Analyze Both Sides, load tactical puzzles, or paste a FEN.\n\n• Web Helper: Open any HTML/SVG chess website (such as lichess.org/training or chess.com/analysis). The helper reads the board directly and draws blue highlight boxes and a directional arrow.\n\n• Engine Modes: Choose Normal (balanced classical engine) or Aggressive (attacking style that looks for king-zone pressure and checks verified safe).\n\n• Human-Like Mode: Plays natural moves calibrated to your Elo and steers overall game accuracy smoothly within the 70–85% band.\n\n• Type Your Elo: Calibrates noise and slip frequency from 100 to 3000 Elo (leave empty for full engine strength).\n\n• Fast Checkmate 100%: Prioritizes the fastest forced mate whenever available.\n\n• Avoid Draws: Sidesteps threefold repetitions when you have a clear advantage.\n\n• Gear Icon: Tap to hide/show quick buttons; long-press to customize which buttons appear.</string>
+
+    <!-- Legal Agreement Screen -->
+    <string name="nav_legal">Legal</string>
+    <string name="legal_title">Legal Agreement</string>
+    <string name="legal_subtitle">Please review all civil and electronic legal articles below before confirming your acceptance.</string>
+    <string name="legal_button_pending">Accept Legal Agreement (Tap to Agree)</string>
+    <string name="legal_button_approved">Legal Agreement Approved</string>
+    <string name="legal_status_pending">Action Required • Pending Acceptance</string>
+    <string name="legal_status_approved">Binding Electronic Consent Recorded</string>
+    <string name="legal_status_approved_at">Approved on %1$s</string>
+    <string name="legal_revoke_action">Withdraw Consent</string>
+    <string name="legal_reading_progress">Articles Viewed: %1$d / %2$d</string>
+
+    <string name="legal_section_civil">Part I: Civil Legal Articles</string>
+    <string name="legal_civil_1_title">Article (1) — Legal Capacity &amp; Contractual Consent</string>
+    <string name="legal_civil_1_body">Valid acceptance of this agreement requires full legal capacity under applicable civil law. Tapping the approval button constitutes an explicit, free, and legally binding civil declaration of consent to all terms herein.</string>
+    <string name="legal_civil_2_title">Article (2) — Good Faith &amp; Lawful Civil Use</string>
+    <string name="legal_civil_2_body">The user undertakes to exercise all rights granted under this application in strict accordance with the civil-law principle of good faith, refraining from any abusive, fraudulent, or harmful conduct toward third parties or connected platforms.</string>
+    <string name="legal_civil_3_title">Article (3) — Intellectual Property &amp; Limited License</string>
+    <string name="legal_civil_3_body">All civil and proprietary rights in the software architecture, algorithms, user interface, graphics, and trademarks belong exclusively to the developers. Acceptance grants only a personal, non-exclusive, revocable, non-transferable license.</string>
+    <string name="legal_civil_4_title">Article (4) — Civil Liability &amp; Limitation of Damages</string>
+    <string name="legal_civil_4_body">This application is provided "as is" for chess analysis, study, and practice. The developers bear no civil liability for indirect, incidental, or consequential damages, or for personal decisions or outcomes on external platforms.</string>
+    <string name="legal_civil_5_title">Article (5) — Fair Play &amp; Third-Party Obligations</string>
+    <string name="legal_civil_5_body">Using automated engine assistance in rated tournaments or live human matches against third-party rules is strictly prohibited. The user bears sole civil and contractual responsibility for any breach of external platform rules.</string>
+    <string name="legal_civil_6_title">Article (6) — Amendments &amp; Governing Civil Law</string>
+    <string name="legal_civil_6_body">The provider reserves the right to amend these civil articles to remain compliant with applicable legislation. Any dispute arising out of this agreement shall be governed by general principles of civil law and justice in the competent jurisdiction.</string>
+
+    <string name="legal_section_electronic">Part II: Electronic &amp; Digital Legal Articles</string>
+    <string name="legal_elec_7_title">Article (7) — Legal Validity of Electronic Signature</string>
+    <string name="legal_elec_7_body">Pursuant to electronic transactions and e-commerce laws, tapping the approval button carries the full legal weight of a handwritten signature and serves as binding electronic evidence of review and consent with a recorded timestamp.</string>
+    <string name="legal_elec_8_title">Article (8) — Digital Data Privacy &amp; Local Storage</string>
+    <string name="legal_elec_8_body">In accordance with digital data protection standards, user preferences and legal consent status are stored securely on the device. No sensitive personal data is harvested, profiled, or sold to unauthorized third parties.</string>
+    <string name="legal_elec_9_title">Article (9) — Cybersecurity &amp; Anti-Cybercrime Compliance</string>
+    <string name="legal_elec_9_body">Reverse engineering, source-code tampering, injecting malicious scripts, bypassing security controls, or misusing embedded web interfaces or cloud endpoints is strictly prohibited under applicable cybercrime statutes.</string>
+    <string name="legal_elec_10_title">Article (10) — Cloud Processing &amp; External Web Services</string>
+    <string name="legal_elec_10_body">When optional cloud evaluation or the embedded web browser is used to access third-party chess sites, network traffic is governed by those external providers\u2019 electronic terms and privacy policies, without liability on this app for external uptime or content.</string>
+    <string name="legal_elec_11_title">Article (11) — Digital Permissions &amp; Device Integrity</string>
+    <string name="legal_elec_11_body">The application limits itself to strictly necessary technical permissions for board analysis, display rendering, and local preference persistence, without unauthorized access to system files, contacts, or private user data.</string>
+    <string name="legal_elec_12_title">Article (12) — Electronic Notices &amp; Termination</string>
+    <string name="legal_elec_12_body">Updates and notices displayed inside the application constitute valid electronic notice. The user may terminate this electronic agreement at any time by discontinuing use or uninstalling the application from their device.</string>
 </resources>

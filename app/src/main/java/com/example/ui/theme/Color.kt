@@ -3,9 +3,10 @@ package com.example.ui.theme
 import androidx.compose.ui.graphics.Color
 
 // Tactical Grandmaster Dark Palette
-const val AppSurfaceAlpha = 0.36f
-const val AppSurfaceElevatedAlpha = 0.44f
-const val AppSurfaceSubtleAlpha = 0.28f
+const val AppSurfaceAlpha = 0.42f
+const val AppSurfaceElevatedAlpha = 0.50f
+const val AppSurfaceSubtleAlpha = 0.30f
+const val AppModalAlpha = 0.74f
 
 val SlateVoid = Color(0xFF0C1017)
 val SlateObsidian = Color(0xFF11151C)
@@ -27,6 +28,11 @@ val AggressiveAmber = Color(0xFFF59E0B)
 val AggressiveContainer = Color(0xFF3B2608)
 val CheckmateRed = Color(0xFFEF4444)
 val CheckmateContainer = Color(0xFF3F1316)
+val LegalPendingRed = Color(0xFFDC2626)
+val LegalPendingContainer = Color(0xFF450A0A)
+val LegalPendingText = Color(0xFFFCA5A5)
+val LegalApprovedGreen = Color(0xFF16A34A)
+val LegalApprovedContainer = Color(0xFF052E16)
 
 val InkPrimary = Color(0xFFF1F5F9)
 val InkSecondary = Color(0xFF9AA7BD)

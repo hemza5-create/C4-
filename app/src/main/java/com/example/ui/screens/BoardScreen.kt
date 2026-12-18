@@ -54,8 +54,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -79,6 +82,7 @@ import com.example.ui.components.HelperControlPanel
 import com.example.ui.components.InteractiveChessBoard
 import com.example.ui.theme.AggressiveAmber
 import com.example.ui.theme.AggressiveContainer
+import com.example.ui.theme.AppModalAlpha
 import com.example.ui.theme.AppSurfaceAlpha
 import com.example.ui.theme.AppSurfaceElevatedAlpha
 import com.example.ui.theme.AppSurfaceSubtleAlpha
@@ -130,6 +134,7 @@ fun BoardScreen(
     onRequestAutoMove: () -> Unit,
     onToggleQuickControls: () -> Unit,
     onToggleFeatureVisibility: (HelperFeatureKey) -> Unit,
+    onBoardBoundsChanged: (Rect) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showPresetsSheet by remember { mutableStateOf(false) }
@@ -220,7 +225,7 @@ fun BoardScreen(
                             onClick = onTogglePlayVsCpu,
                             shape = RoundedCornerShape(10.dp),
                             color = if (settings.playVsComputer) {
-                                EmeraldDeep.copy(alpha = 0.68f)
+                                EmeraldDeep.copy(alpha = 0.52f)
                             } else {
                                 SlateButton.copy(alpha = AppSurfaceElevatedAlpha)
                             },
@@ -282,7 +287,13 @@ fun BoardScreen(
                     legalDestinations = boardState.legalDestinations,
                     lastMove = boardState.lastMove,
                     suggestedMove = if (settings.enabled) boardState.suggestedMove else null,
-                    onSquareTap = onSquareTap
+                    onSquareTap = onSquareTap,
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        val bounds = coords.boundsInRoot()
+                        if (bounds.width > 0f) {
+                            onBoardBoundsChanged(bounds)
+                        }
+                    }
                 )
             }
 
@@ -419,7 +430,7 @@ fun BoardScreen(
         val isWhite = boardState.position.turn == 'w'
         AlertDialog(
             onDismissRequest = onPromotionCancel,
-            containerColor = SlateCard,
+            containerColor = SlateCard.copy(alpha = AppModalAlpha),
             title = { Text(stringResource(R.string.promote_title), color = InkPrimary) },
             text = {
                 Row(
@@ -432,7 +443,7 @@ fun BoardScreen(
                             modifier = Modifier
                                 .size(60.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(SlateButton)
+                                .background(SlateButton.copy(alpha = AppSurfaceElevatedAlpha))
                                 .clickable { onPromotionSelect(p) }
                                 .testTag("promote_$p"),
                             contentAlignment = Alignment.Center
@@ -455,7 +466,7 @@ fun BoardScreen(
     if (showPresetsSheet) {
         ModalBottomSheet(
             onDismissRequest = { showPresetsSheet = false },
-            containerColor = SlateCard.copy(alpha = 0.80f)
+            containerColor = SlateCard.copy(alpha = AppModalAlpha)
         ) {
             PresetsAndFenSheet(
                 currentFen = boardState.position.toFen(),
@@ -477,7 +488,7 @@ fun BoardScreen(
     if (showAppearanceSheet) {
         ModalBottomSheet(
             onDismissRequest = { showAppearanceSheet = false },
-            containerColor = SlateCard.copy(alpha = 0.80f)
+            containerColor = SlateCard.copy(alpha = AppModalAlpha)
         ) {
             BoardAppearanceSheetContent(
                 selectedTheme = settings.boardTheme,
@@ -710,10 +721,10 @@ private fun PresetsAndFenSheet(
             Surface(
                 onClick = { onSelectPreset(preset) },
                 shape = RoundedCornerShape(12.dp),
-                color = SlateObsidian,
+                color = SlateObsidian.copy(alpha = AppSurfaceAlpha),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, SlateOutline.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                    .border(1.dp, SlateOutline.copy(alpha = 0.36f), RoundedCornerShape(12.dp))
                     .testTag("preset_${preset.id}")
             ) {
                 Row(
@@ -745,9 +756,9 @@ private fun PresetsAndFenSheet(
             textStyle = MaterialTheme.typography.labelSmall.copy(color = InkPrimary),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = TacticalBlue,
-                unfocusedBorderColor = SlateOutline,
-                focusedContainerColor = SlateObsidian,
-                unfocusedContainerColor = SlateObsidian
+                unfocusedBorderColor = SlateOutline.copy(alpha = 0.45f),
+                focusedContainerColor = SlateObsidian.copy(alpha = AppSurfaceAlpha),
+                unfocusedContainerColor = SlateObsidian.copy(alpha = AppSurfaceAlpha)
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -756,7 +767,7 @@ private fun PresetsAndFenSheet(
         Button(
             onClick = { fenError = !onApplyFen(fenInput) },
             shape = RoundedCornerShape(10.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = TacticalBlue),
+            colors = ButtonDefaults.buttonColors(containerColor = TacticalBlue.copy(alpha = 0.72f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("load_fen_button")

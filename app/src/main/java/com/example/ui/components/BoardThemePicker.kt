@@ -126,7 +126,7 @@ fun BoardAppearanceSheetContent(
                     Surface(
                         onClick = { onSelectTheme(theme) },
                         shape = RoundedCornerShape(12.dp),
-                        color = if (selected) TacticalBlueDim.copy(alpha = 0.52f) else SlateObsidian.copy(alpha = AppSurfaceAlpha),
+                        color = if (selected) TacticalBlueDim.copy(alpha = 0.48f) else SlateObsidian.copy(alpha = AppSurfaceAlpha),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 56.dp)
@@ -199,12 +199,12 @@ fun BoardThemeCarousel(
             Surface(
                 onClick = { onSelectTheme(theme) },
                 shape = RoundedCornerShape(12.dp),
-                color = if (selected) TacticalBlueDim.copy(alpha = 0.52f) else SlateObsidian.copy(alpha = AppSurfaceAlpha),
+                color = if (selected) TacticalBlueDim.copy(alpha = 0.48f) else SlateObsidian.copy(alpha = AppSurfaceAlpha),
                 modifier = Modifier
                     .heightIn(min = 56.dp)
                     .border(
                         width = if (selected) 1.5.dp else 1.dp,
-                        color = if (selected) TacticalBlueLight else SlateOutline.copy(alpha = 0.45f),
+                        color = if (selected) TacticalBlueLight else SlateOutline.copy(alpha = 0.34f),
                         shape = RoundedCornerShape(12.dp)
                     )
                     .testTag("controls_board_theme_${theme.id}")

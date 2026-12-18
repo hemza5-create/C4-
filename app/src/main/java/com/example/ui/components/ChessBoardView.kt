@@ -108,7 +108,7 @@ fun InteractiveChessBoard(
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(14.dp))
-                .border(1.5.dp, SlateOutline.copy(alpha = AppSurfaceAlpha), RoundedCornerShape(14.dp))
+                .border(1.5.dp, SlateOutline.copy(alpha = 0.48f), RoundedCornerShape(14.dp))
                 .testTag("chess_board")
         ) {
             val squareSize = maxWidth / 8f
@@ -307,13 +307,13 @@ fun EvaluationBar(
                 .height(22.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(SlateObsidian.copy(alpha = AppSurfaceAlpha))
-                .border(1.dp, SlateOutline.copy(alpha = 0.48f), RoundedCornerShape(8.dp))
+                .border(1.dp, SlateOutline.copy(alpha = 0.46f), RoundedCornerShape(8.dp))
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
                     .fillMaxWidth(animatedFill)
-                    .background(Color(0xFFE8EDF5).copy(alpha = 0.72f))
+                    .background(Color(0xFFE8EDF5).copy(alpha = 0.68f))
             )
             Text(
                 text = label,

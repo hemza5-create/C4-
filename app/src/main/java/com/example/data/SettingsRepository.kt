@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -22,12 +23,20 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 enum class AppLanguage(val code: String) {
     SYSTEM("system"),
     ENGLISH("en"),
-    ARABIC("ar");
+    ARABIC("ar"),
+    FRENCH("fr");
 
     fun resolveIsArabic(systemLocale: Locale = Locale.getDefault()): Boolean = when (this) {
         ARABIC -> true
-        ENGLISH -> false
+        ENGLISH, FRENCH -> false
         SYSTEM -> systemLocale.language.equals("ar", ignoreCase = true)
+    }
+
+    fun resolveLocale(systemLocale: Locale = Locale.getDefault()): Locale = when (this) {
+        ARABIC -> Locale("ar")
+        ENGLISH -> Locale.ENGLISH
+        FRENCH -> Locale.FRENCH
+        SYSTEM -> systemLocale
     }
 
     fun nextToggle(systemLocale: Locale = Locale.getDefault()): AppLanguage =
@@ -76,7 +85,9 @@ data class HelperSettings(
     val boardTheme: BoardTheme = BoardTheme.SLATE,
     val hiddenFeatures: Set<String> = emptySet(),
     val playVsComputer: Boolean = false,
-    val language: AppLanguage = AppLanguage.SYSTEM
+    val language: AppLanguage = AppLanguage.SYSTEM,
+    val legalAgreementAccepted: Boolean = false,
+    val legalAgreementAcceptedAt: Long = 0L
 ) {
     fun eloNumber(): Int {
         val parsed = eloText.filter { it.isDigit() }.toIntOrNull() ?: return 0
@@ -107,6 +118,8 @@ class SettingsRepository(private val context: Context) {
         val HIDDEN_FEATURES = stringSetPreferencesKey("hidden_features")
         val PLAY_VS_CPU = booleanPreferencesKey("play_vs_cpu")
         val LANGUAGE = stringPreferencesKey("app_language")
+        val LEGAL_ACCEPTED = booleanPreferencesKey("legal_agreement_accepted")
+        val LEGAL_ACCEPTED_AT = longPreferencesKey("legal_agreement_accepted_at")
     }
 
     val settingsFlow: Flow<HelperSettings> = context.dataStore.data.map { p ->
@@ -127,7 +140,9 @@ class SettingsRepository(private val context: Context) {
             boardTheme = BoardTheme.fromId(p[Keys.BOARD_THEME] ?: "slate"),
             hiddenFeatures = p[Keys.HIDDEN_FEATURES] ?: emptySet(),
             playVsComputer = p[Keys.PLAY_VS_CPU] ?: false,
-            language = AppLanguage.fromCode(p[Keys.LANGUAGE])
+            language = AppLanguage.fromCode(p[Keys.LANGUAGE]),
+            legalAgreementAccepted = p[Keys.LEGAL_ACCEPTED] ?: false,
+            legalAgreementAcceptedAt = p[Keys.LEGAL_ACCEPTED_AT] ?: 0L
         )
     }
 
@@ -150,7 +165,9 @@ class SettingsRepository(private val context: Context) {
                 boardTheme = BoardTheme.fromId(prefs[Keys.BOARD_THEME] ?: "slate"),
                 hiddenFeatures = prefs[Keys.HIDDEN_FEATURES] ?: emptySet(),
                 playVsComputer = prefs[Keys.PLAY_VS_CPU] ?: false,
-                language = AppLanguage.fromCode(prefs[Keys.LANGUAGE])
+                language = AppLanguage.fromCode(prefs[Keys.LANGUAGE]),
+                legalAgreementAccepted = prefs[Keys.LEGAL_ACCEPTED] ?: false,
+                legalAgreementAcceptedAt = prefs[Keys.LEGAL_ACCEPTED_AT] ?: 0L
             )
             val next = transform(current)
             prefs[Keys.ENABLED] = next.enabled
@@ -170,6 +187,8 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.HIDDEN_FEATURES] = next.hiddenFeatures
             prefs[Keys.PLAY_VS_CPU] = next.playVsComputer
             prefs[Keys.LANGUAGE] = next.language.code
+            prefs[Keys.LEGAL_ACCEPTED] = next.legalAgreementAccepted
+            prefs[Keys.LEGAL_ACCEPTED_AT] = next.legalAgreementAcceptedAt
         }
     }
 }

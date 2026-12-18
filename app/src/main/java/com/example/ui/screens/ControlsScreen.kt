@@ -169,34 +169,41 @@ fun ControlsScreen(
                             )
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            val options = listOf(
+                        val optionRows = listOf(
+                            listOf(
                                 Triple(AppLanguage.SYSTEM, R.string.language_system, "lang_system"),
-                                Triple(AppLanguage.ARABIC, R.string.language_arabic, "lang_ar"),
-                                Triple(AppLanguage.ENGLISH, R.string.language_english, "lang_en")
+                                Triple(AppLanguage.ARABIC, R.string.language_arabic, "lang_ar")
+                            ),
+                            listOf(
+                                Triple(AppLanguage.ENGLISH, R.string.language_english, "lang_en"),
+                                Triple(AppLanguage.FRENCH, R.string.language_french, "lang_fr")
                             )
-                            options.forEach { (lang, labelRes, tag) ->
-                                val selected = settings.language == lang
-                                Button(
-                                    onClick = { onSelectLanguage(lang) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (selected) TacticalBlue.copy(alpha = 0.72f) else SlateButton.copy(alpha = AppSurfaceElevatedAlpha),
-                                        contentColor = InkPrimary
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                        .testTag(tag)
-                                ) {
-                                    Text(
-                                        text = stringResource(labelRes),
-                                        style = MaterialTheme.typography.labelLarge
-                                    )
+                        )
+                        optionRows.forEach { rowOptions ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowOptions.forEach { (lang, labelRes, tag) ->
+                                    val selected = settings.language == lang
+                                    Button(
+                                        onClick = { onSelectLanguage(lang) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (selected) TacticalBlue.copy(alpha = 0.72f) else SlateButton.copy(alpha = AppSurfaceElevatedAlpha),
+                                            contentColor = InkPrimary
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag(tag)
+                                    ) {
+                                        Text(
+                                            text = stringResource(labelRes),
+                                            style = MaterialTheme.typography.labelLarge
+                                        )
+                                    }
                                 }
                             }
                         }

@@ -159,6 +159,18 @@ class ChessHelperViewModel(application: Application) : AndroidViewModel(applicat
     fun setBoardTheme(theme: BoardTheme) = updateSettings { it.copy(boardTheme = theme) }
     fun setLanguage(lang: AppLanguage) = updateSettings { it.copy(language = lang) }
     fun toggleLanguage() = updateSettings { it.copy(language = it.language.nextToggle()) }
+    fun acceptLegalAgreement() = updateSettings {
+        it.copy(
+            legalAgreementAccepted = true,
+            legalAgreementAcceptedAt = System.currentTimeMillis()
+        )
+    }
+    fun revokeLegalAgreement() = updateSettings {
+        it.copy(
+            legalAgreementAccepted = false,
+            legalAgreementAcceptedAt = 0L
+        )
+    }
 
     fun setEloText(raw: String) {
         val cleaned = raw.filter { it.isDigit() }.take(4)

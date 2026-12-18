@@ -1,0 +1,144 @@
+<resources>
+    <string name="app_name">AI Madar</string>
+    <string name="nav_board">Échiquier</string>
+    <string name="nav_web">Web</string>
+    <string name="nav_controls">Réglages</string>
+
+    <!-- Header & Board Screen -->
+    <string name="board_title">Échiquier d\'analyse</string>
+    <string name="mode_vs_cpu">vs Ordi</string>
+    <string name="mode_free">Libre</string>
+    <string name="cd_play_vs_cpu">Jouer contre l\'ordinateur</string>
+    <string name="cd_switch_board_theme">Changer le thème de l\'échiquier</string>
+    <string name="cd_switch_language">Changer de langue</string>
+    <string name="action_undo">Annuler</string>
+    <string name="action_flip">Pivoter</string>
+    <string name="action_reset">Réinitialiser</string>
+    <string name="action_puzzles">Puzzles</string>
+    <string name="action_play">Jouer</string>
+    <string name="badge_fast_mate">MAT RAPIDE</string>
+    <string name="badge_aggressive">AGRESSIF</string>
+    <string name="badge_human_like">HUMAIN</string>
+    <string name="badge_best_move">MEILLEUR COUP</string>
+    <string name="badge_standby">EN VEILLE</string>
+    <string name="multipv_header">VARIANTES CANDIDATES DU MOTEUR (MULTIPV)</string>
+    <string name="promote_title">Promouvoir le pion</string>
+    <string name="action_cancel">Annuler</string>
+    <string name="presets_title">Positions tactiques &amp; Chargeur FEN</string>
+    <string name="load_custom_fen">Charger un FEN personnalisé</string>
+    <string name="invalid_fen_error">Chaîne FEN invalide — vérifiez la présence des deux rois.</string>
+    <string name="apply_fen_button">Appliquer la position FEN</string>
+
+    <!-- Helper Panel -->
+    <string name="helper_title">♞ AI Madar</string>
+    <string name="analyzing_candidates">Analyse des coups candidats…</string>
+    <string name="customize_buttons_prompt">Choisissez les boutons à afficher :</string>
+    <string name="state_shown">AFFICHÉ</string>
+    <string name="state_hidden">MASQUÉ</string>
+    <string name="done_customizing">Terminer</string>
+    <string name="helper_on">Assistant : ACTIVÉ</string>
+    <string name="helper_off">Assistant : DÉSACTIVÉ</string>
+    <string name="engine_aggressive_label">Moteur : AGRESSIF — Offensif (appuyer pour Normal)</string>
+    <string name="engine_normal_label">Moteur : NORMAL — Classique (appuyer pour Agressif)</string>
+    <string name="fast_mate_label">Mat rapide 100 %</string>
+    <string name="avoid_draws_label">Éviter les nulles</string>
+    <string name="human_like_label">Style humain</string>
+    <string name="debug_hidden">Détails : Masqués</string>
+    <string name="debug_visible">Détails : Visibles</string>
+    <string name="elo_placeholder">Votre Elo (100–3000, vide = max)</string>
+    <string name="elo_max">Max</string>
+    <string name="think_prefix">Réflexion : %1$s</string>
+    <string name="my_piece_prefix">Ma couleur : %1$s</string>
+    <string name="both_sides_on">Deux camps : ACTIVÉ (chaque tour)</string>
+    <string name="both_sides_off">Deux camps : DÉSACTIVÉ (mon tour)</string>
+    <string name="auto_move_on">Coup auto (Entraînement) : ACTIVÉ</string>
+    <string name="auto_move_off">Coup auto (Entraînement) : DÉSACTIVÉ</string>
+    <string name="hide_guide">Masquer le guide</string>
+    <string name="show_guide">Mode d\'emploi &amp; Fair-Play</string>
+    <string name="cd_gear">Appuyer pour afficher/masquer les commandes, appui long pour personnaliser</string>
+    <string name="cd_expand">Développer le panneau</string>
+    <string name="cd_collapse">Réduire le panneau</string>
+
+    <!-- Fair Play Dialog -->
+    <string name="fair_play_title">Activer le coup automatique ?</string>
+    <string name="fair_play_notice">Le coup automatique joue le coup suggéré sur l\'échiquier d\'entraînement à votre tour.\n\nRappel Fair-Play : utilisez les moteurs d\'échecs uniquement pour l\'analyse, les puzzles, l\'entraînement et les parties contre l\'ordinateur. L\'assistance moteur en parties en direct contre d\'autres joueurs enfreint les règles des sites d\'échecs.</string>
+    <string name="fair_play_confirm">Activer pour l\'entraînement</string>
+
+    <!-- Web Helper Screen -->
+    <string name="web_url_placeholder">Entrez l\'URL du site d\'échecs…</string>
+    <string name="cd_back">Retour</string>
+    <string name="cd_reload">Recharger</string>
+    <string name="site_lichess_puzzles">Puzzles Lichess</string>
+    <string name="site_lichess_analysis">Analyse Lichess</string>
+    <string name="site_chesscom_analysis">Analyse Chess.com</string>
+    <string name="site_lichess_cpu">Lichess vs Ordinateur</string>
+    <string name="web_oom_title">La page web a manqué de mémoire</string>
+    <string name="web_oom_body">Le moteur web a redémarré en toute sécurité. Appuyez ci-dessous pour recharger la page ou choisissez un raccourci.</string>
+    <string name="web_oom_reload">Recharger la page</string>
+
+    <!-- Controls Screen -->
+    <string name="controls_title">Moteur &amp; Calibration</string>
+    <string name="controls_subtitle">Configurez le style Classique ou Agressif, la précision humaine de 70–85 % et le calibrage Elo.</string>
+    <string name="stat_active_engine">MOTEUR ACTIF</string>
+    <string name="stat_calibrated_elo">ELO CALIBRÉ</string>
+    <string name="stat_noise_cap">VARIATION / SEUIL</string>
+    <string name="engine_short_aggressive">Agressif</string>
+    <string name="engine_short_classical">Classique</string>
+    <string name="elo_full">Complet</string>
+    <string name="cloud_eval_title">Évaluation Cloud Lichess</string>
+    <string name="cloud_eval_subtitle">Utilise les évaluations cloud de niveau grand maître en ligne ; bascule automatiquement vers le moteur local hors ligne.</string>
+    <string name="language_section_title">Langue de l\'application / لغة التطبيق</string>
+    <string name="language_system">Auto</string>
+    <string name="language_english">English</string>
+    <string name="language_arabic">العربية</string>
+    <string name="language_french">Français</string>
+    <string name="board_appearance_title">Apparence de l\'échiquier</string>
+    <string name="board_appearance_subtitle">Choisissez votre palette de couleurs préférée pour l\'échiquier</string>
+    <string name="battery_unrestricted_title">Animation continue en arrière-plan</string>
+    <string name="battery_unrestricted_active">Sans restriction — fonctionne en continu indépendamment de l\'économie d\'énergie</string>
+    <string name="battery_unrestricted_restricted">Boucle continue active — appuyez pour exempter aussi l\'application dans les réglages système</string>
+    <string name="battery_open_settings">Paramètres système</string>
+
+    <!-- Guide -->
+    <string name="how_to_use_guide" formatted="false">• Mode Échiquier : Touchez les pièces pour jouer ou analyser toute position. Activez le jeu contre l\'ordinateur ou l\'analyse des deux camps.\n\n• Assistant Web : Ouvrez un site d\'échecs HTML/SVG (tel que lichess.org ou chess.com). L\'assistant lit l\'échiquier et trace les repères bleus.\n\n• Modes du Moteur : Choisissez Normal (équilibré) ou Agressif (jeu d\'attaque vérifié sûr).\n\n• Style Humain : Joue des coups naturels calibrés sur votre Elo entre 70 % et 85 % de précision.\n\n• Mat Rapide 100 % : Donne la priorité au mat forcé le plus rapide.\n\n• Éviter les nulles : Évite la répétition triple lorsque vous avez l\'avantage.</string>
+
+    <!-- Legal Agreement Screen -->
+    <string name="nav_legal">Accord</string>
+    <string name="legal_title">Accord Juridique</string>
+    <string name="legal_subtitle">Veuillez lire attentivement tous les articles juridiques civils et électroniques ci-dessous avant de confirmer votre accord.</string>
+    <string name="legal_button_pending">Accepter l\'accord juridique (Appuyer pour accepter)</string>
+    <string name="legal_button_approved">Accord juridique approuvé</string>
+    <string name="legal_status_pending">Action requise • En attente d\'acceptation</string>
+    <string name="legal_status_approved">Consentement électronique contraignant enregistré</string>
+    <string name="legal_status_approved_at">Approuvé le %1$s</string>
+    <string name="legal_revoke_action">Retirer l\'accord</string>
+    <string name="legal_reading_progress">Articles lus : %1$d / %2$d</string>
+
+    <string name="legal_section_civil">Partie I : Articles Juridiques Civils</string>
+    <string name="legal_civil_1_title">Article (1) — Capacité juridique et consentement contractuel</string>
+    <string name="legal_civil_1_body">L\'acceptation valide du présent accord requiert la pleine capacité juridique conformément au droit civil applicable. L\'appui sur le bouton d\'acceptation constitue une déclaration civile expresse, libre et juridiquement contraignante de consentement à toutes les clauses.</string>
+    <string name="legal_civil_2_title">Article (2) — Bonne foi et usage civil licite</string>
+    <string name="legal_civil_2_body">L\'utilisateur s\'engage à exercer l\'ensemble des droits conférés par cette application dans le strict respect du principe civil de bonne foi, en s\'abstenant de tout comportement abusif, frauduleux ou préjudiciable envers des tiers ou des plateformes connectées.</string>
+    <string name="legal_civil_3_title">Article (3) — Propriété intellectuelle et licence limitée</string>
+    <string name="legal_civil_3_body">Tous les droits civils et patrimoniaux relatifs à l\'architecture logicielle, aux algorithmes, à l\'interface utilisateur, aux graphismes et aux marques appartiennent exclusivement aux développeurs. L\'acceptation confère uniquement une licence personnelle, non exclusive, révocable et incessible.</string>
+    <string name="legal_civil_4_title">Article (4) — Responsabilité civile et limitation des dommages</string>
+    <string name="legal_civil_4_body">Cette application est fournie « en l\'état » à des fins d\'analyse, d\'étude et d\'entraînement aux échecs. Les développeurs déclinent toute responsabilité civile pour les dommages indirects ou accessoires, ainsi que pour les décisions personnelles ou résultats obtenus sur des plateformes externes.</string>
+    <string name="legal_civil_5_title">Article (5) — Fair-play et obligations envers les tiers</string>
+    <string name="legal_civil_5_body">L\'utilisation d\'une assistance automatisée par moteur lors de tournois classés ou de parties en direct contre d\'autres joueurs en violation des règlements tiers est strictement interdite. L\'utilisateur assume seul l\'entière responsabilité civile et contractuelle en cas de manquement.</string>
+    <string name="legal_civil_6_title">Article (6) — Modifications et droit civil applicable</string>
+    <string name="legal_civil_6_body">Le fournisseur se réserve le droit de modifier ces articles civils afin de rester conforme aux législations en vigueur. Tout litige découlant du présent accord est régi par les principes généraux du droit civil et de l\'équité devant la juridiction compétente.</string>
+
+    <string name="legal_section_electronic">Partie II : Articles Juridiques Électroniques et Numériques</string>
+    <string name="legal_elec_7_title">Article (7) — Valeur juridique de la signature électronique</string>
+    <string name="legal_elec_7_body">Conformément aux lois sur les transactions et le commerce électroniques, l\'appui sur le bouton d\'approbation possède la pleine valeur juridique d\'une signature manuscrite et constitue une preuve électronique contraignante de lecture et de consentement avec horodatage enregistré.</string>
+    <string name="legal_elec_8_title">Article (8) — Confidentialité numérique et stockage local</string>
+    <string name="legal_elec_8_body">Conformément aux normes de protection des données numériques, les préférences de l\'utilisateur et le statut de son consentement juridique sont enregistrés localement de manière sécurisée sur l\'appareil. Aucune donnée personnelle sensible n\'est collectée, profilée ou vendue à des tiers.</string>
+    <string name="legal_elec_9_title">Article (9) — Cybersécurité et prévention de la cybercriminalité</string>
+    <string name="legal_elec_9_body">La rétro-ingénierie, l\'altération du code source, l\'injection de scripts malveillants, le contournement des contrôles de sécurité ou l\'usage illicite des interfaces web intégrées ou des services cloud sont strictement interdits en vertu des lois sur la cybercriminalité.</string>
+    <string name="legal_elec_10_title">Article (10) — Traitement cloud et services web externes</string>
+    <string name="legal_elec_10_body">Lorsque l\'évaluation cloud facultative ou le navigateur web intégré est utilisé pour accéder à des sites d\'échecs tiers, le trafic réseau est soumis aux conditions électroniques et politiques de confidentialité de ces fournisseurs externes, sans responsabilité de cette application quant à leur disponibilité ou contenu.</string>
+    <string name="legal_elec_11_title">Article (11) — Autorisations numériques et intégrité de l\'appareil</string>
+    <string name="legal_elec_11_body">L\'application se limite aux autorisations techniques strictement nécessaires à l\'analyse de l\'échiquier, au rendu visuel et à la sauvegarde locale des préférences, sans accès non autorisé aux fichiers système, contacts ou données privées.</string>
+    <string name="legal_elec_12_title">Article (12) — Notifications électroniques et résiliation</string>
+    <string name="legal_elec_12_body">Les mises à jour et avis affichés dans l\'application constituent une notification électronique valable. L\'utilisateur peut résilier le présent accord électronique à tout moment en cessant d\'utiliser l\'application ou en la désinstallant de son appareil.</string>
+</resources>

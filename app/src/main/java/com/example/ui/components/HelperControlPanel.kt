@@ -66,6 +66,7 @@ import com.example.data.HelperFeatureKey
 import com.example.data.HelperSettings
 import com.example.ui.theme.AggressiveAmber
 import com.example.ui.theme.AggressiveContainer
+import com.example.ui.theme.AppModalAlpha
 import com.example.ui.theme.AppSurfaceAlpha
 import com.example.ui.theme.AppSurfaceElevatedAlpha
 import com.example.ui.theme.AppSurfaceSubtleAlpha
@@ -121,7 +122,7 @@ fun HelperControlPanel(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, SlateOutline.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
+            .border(1.dp, SlateOutline.copy(alpha = 0.34f), RoundedCornerShape(16.dp)),
         shape = RoundedCornerShape(16.dp),
         color = SlateCard.copy(alpha = AppSurfaceAlpha),
         tonalElevation = 0.dp
@@ -581,14 +582,14 @@ fun HelperTogglePill(
         onClick = onClick,
         shape = RoundedCornerShape(10.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (active) activeBg.copy(alpha = 0.66f) else SlateButton.copy(alpha = AppSurfaceElevatedAlpha),
+            containerColor = if (active) activeBg.copy(alpha = 0.60f) else SlateButton.copy(alpha = AppSurfaceElevatedAlpha),
             contentColor = if (active) activeInk else InkPrimary
         ),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
         modifier = modifier
             .heightIn(min = 48.dp)
             .then(
-                if (active) Modifier.border(1.dp, activeBorder.copy(alpha = 0.75f), RoundedCornerShape(10.dp))
+                if (active) Modifier.border(1.dp, activeBorder.copy(alpha = 0.72f), RoundedCornerShape(10.dp))
                 else Modifier
             )
     ) {
@@ -612,7 +613,7 @@ fun AutoMoveFairPlayDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = SlateCard,
+        containerColor = SlateCard.copy(alpha = AppModalAlpha),
         titleContentColor = InkPrimary,
         textContentColor = InkSecondary,
         title = {

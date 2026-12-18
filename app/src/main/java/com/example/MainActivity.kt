@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Tune
@@ -43,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -52,6 +55,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.AppLanguage
@@ -61,6 +65,7 @@ import com.example.ui.components.AnimatedMadarBackground
 import com.example.ui.components.AutoMoveFairPlayDialog
 import com.example.ui.screens.BoardScreen
 import com.example.ui.screens.ControlsScreen
+import com.example.ui.screens.LegalAgreementScreen
 import com.example.ui.screens.WebHelperScreen
 import com.example.ui.theme.AppSurfaceElevatedAlpha
 import com.example.ui.theme.ChessHelperTheme
@@ -79,7 +84,8 @@ private enum class AppDestination(
 ) {
     BOARD("board", R.string.nav_board, Icons.Filled.GridOn, Icons.Outlined.GridOn),
     WEB("web_helper", R.string.nav_web, Icons.Filled.Language, Icons.Outlined.Language),
-    CONTROLS("controls", R.string.nav_controls, Icons.Filled.Tune, Icons.Outlined.Tune)
+    CONTROLS("controls", R.string.nav_controls, Icons.Filled.Tune, Icons.Outlined.Tune),
+    LEGAL("legal", R.string.nav_legal, Icons.Filled.Gavel, Icons.Outlined.Gavel)
 }
 
 private class LocalizedActivityContext(
@@ -117,11 +123,7 @@ private fun ChessHelperApp(
     val isArabic = settings.language.resolveIsArabic()
 
     val (localizedContext, localizedConfig) = remember(baseContext, baseConfig, settings.language) {
-        val targetLocale = when (settings.language) {
-            AppLanguage.ARABIC -> Locale("ar")
-            AppLanguage.ENGLISH -> Locale.ENGLISH
-            AppLanguage.SYSTEM -> Locale.getDefault()
-        }
+        val targetLocale = settings.language.resolveLocale()
         val config = Configuration(baseConfig).apply {
             setLocale(targetLocale)
             setLayoutDirection(targetLocale)
@@ -131,6 +133,7 @@ private fun ChessHelperApp(
     }
 
     var currentTab by rememberSaveable { mutableStateOf(AppDestination.BOARD) }
+    var measuredBoardBounds by remember { mutableStateOf<Rect?>(null) }
 
     // Return to Board screen when pressing system Back on secondary tabs
     BackHandler(enabled = currentTab != AppDestination.BOARD) {
@@ -148,7 +151,10 @@ private fun ChessHelperApp(
                     .fillMaxSize()
                     .background(SlateVoid)
             ) {
-                AnimatedMadarBackground(modifier = Modifier.fillMaxSize())
+                AnimatedMadarBackground(
+                    boardBoundsInRoot = measuredBoardBounds,
+                    modifier = Modifier.fillMaxSize()
+                )
 
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val useRail = maxWidth >= 680.dp
@@ -254,7 +260,17 @@ private fun ChessHelperApp(
                             onToggleBothSides = viewModel::toggleBothSides,
                             onRequestAutoMove = viewModel::requestAutoMoveToggle,
                             onToggleQuickControls = viewModel::toggleQuickControls,
-                            onToggleFeatureVisibility = viewModel::toggleFeatureVisibility
+                            onToggleFeatureVisibility = viewModel::toggleFeatureVisibility,
+                            onBoardBoundsChanged = { bounds ->
+                                val prev = measuredBoardBounds
+                                if (prev == null ||
+                                    abs(prev.left - bounds.left) > 0.5f ||
+                                    abs(prev.top - bounds.top) > 0.5f ||
+                                    abs(prev.width - bounds.width) > 0.5f
+                                ) {
+                                    measuredBoardBounds = bounds
+                                }
+                            }
                         )
 
                         AppDestination.WEB -> WebHelperScreen(
@@ -299,6 +315,14 @@ private fun ChessHelperApp(
                             onToggleCloudEval = viewModel::toggleCloudEval,
                             onToggleQuickControls = viewModel::toggleQuickControls,
                             onToggleFeatureVisibility = viewModel::toggleFeatureVisibility
+                        )
+
+                        AppDestination.LEGAL -> LegalAgreementScreen(
+                            accepted = settings.legalAgreementAccepted,
+                            acceptedAtMillis = settings.legalAgreementAcceptedAt,
+                            appLanguage = settings.language,
+                            onAcceptAgreement = viewModel::acceptLegalAgreement,
+                            onRevokeAgreement = viewModel::revokeLegalAgreement
                         )
                     }
                 }
